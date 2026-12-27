@@ -5,7 +5,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -63,10 +63,35 @@ jobs:
           Copy-Item releases\*Portable.zip unduhan\ReknoSport-Portable.zip
           Copy-Item UJI.md unduhan\
           Get-ChildItem unduhan | Format-Table Name, Length
+      - name: Uji pasang installer
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $env:REKNO_FFMPEG = ""
+          Start-Process unduhan\ReknoSport-Setup.exe -ArgumentList '--silent' -Wait
+          $exe = "$env:LOCALAPPDATA\ReknoSportApp\current\ReknoSport.exe"
+          if (-not (Test-Path $exe)) { Write-Error "Aplikasi tidak terpasang di $exe"; exit 1 }
+          # Installer bisa membuka aplikasi setelah selesai.
+          Get-Process ReknoSport -ErrorAction SilentlyContinue | Stop-Process -Force
+          $out = "$env:RUNNER_TEMP\terpasang"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process $exe -ArgumentList '--smoke', "`"$out`"" -Wait -PassThru
+          if (Test-Path "$out\error.txt") { Get-Content "$out\error.txt" }
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Write-Output "Installer OK: terpasang dan smoke test lolos."
       - uses: actions/upload-artifact@v4
         with:
-          name: rekno-sport-windows
-          path: unduhan
+          name: rekno-sport-installer
+          path: |
+            unduhan/ReknoSport-Setup.exe
+            unduhan/UJI.md
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rekno-sport-portable
+          path: |
+            unduhan/ReknoSport-Portable.zip
+            unduhan/UJI.md
           compression-level: 0
       - uses: actions/upload-artifact@v4
         with:
