@@ -1,4 +1,5 @@
 <Window x:Class="ReknoSport.App.LineupWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}"
         Title="Susunan pemain" Width="640" Height="520" WindowStartupLocation="CenterOwner">
   <DockPanel Margin="8">
     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
@@ -9,12 +10,12 @@
     </StackPanel>
     <DataGrid x:Name="Grid" AutoGenerateColumns="False" CanUserAddRows="False">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="Tim" Binding="{Binding Team}" IsReadOnly="True" Width="120"/>
-        <DataGridTextColumn Header="Pemain" Binding="{Binding Player}" IsReadOnly="True" Width="*"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Tim" Binding="{Binding Team}" IsReadOnly="True" Width="120"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Pemain" Binding="{Binding Player}" IsReadOnly="True" Width="*"/>
         <DataGridCheckBoxColumn Header="Starter" Binding="{Binding Starter, UpdateSourceTrigger=PropertyChanged}"/>
         <DataGridCheckBoxColumn Header="Cadangan" Binding="{Binding Bench, UpdateSourceTrigger=PropertyChanged}"/>
-        <DataGridTextColumn Header="Masuk" Binding="{Binding On}" Width="60"/>
-        <DataGridTextColumn Header="Keluar" Binding="{Binding Off}" Width="60"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Masuk" Binding="{Binding On}" Width="60"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Keluar" Binding="{Binding Off}" Width="60"/>
       </DataGrid.Columns>
     </DataGrid>
   </DockPanel>

@@ -7,9 +7,9 @@ namespace ReknoSport.App;
 
 public partial class LibraryWindow : Window
 {
-    private sealed record Item(Match Match, string Text)
+    private sealed record Item(Match Match, string Date, string Competition, string Our, string Score, string Opponent)
     {
-        public override string ToString() => Text;
+        public string Search => $"{Date} {Competition} {Our} {Opponent} {Match.Venue}";
     }
 
     private readonly Library _library;
@@ -24,13 +24,15 @@ public partial class LibraryWindow : Window
     private void Refresh()
     {
         var teams = _library.Teams().ToDictionary(t => t.Id, t => t.Name);
-        MatchList.ItemsSource = _library.Matches().Select(m =>
-        {
-            var score = m.ScoreOur is null || m.ScoreOpponent is null ? "vs" : $"{m.ScoreOur}-{m.ScoreOpponent}";
-            return new Item(m,
-                $"{m.Date:yyyy-MM-dd}  {teams.GetValueOrDefault(m.OurTeamId)} {score} " +
-                $"{teams.GetValueOrDefault(m.OpponentTeamId)}  {m.Competition}  {m.Venue}");
-        }).Where(i => i.Text.Contains(SearchBox.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        var items = _library.Matches().Select(m => new Item(m,
+            m.Date.ToString("dd MMM yyyy"), m.Competition,
+            teams.GetValueOrDefault(m.OurTeamId) ?? "",
+            m.ScoreOur is null || m.ScoreOpponent is null ? "vs" : $"{m.ScoreOur} - {m.ScoreOpponent}",
+            teams.GetValueOrDefault(m.OpponentTeamId) ?? ""))
+            .Where(i => i.Search.Contains(SearchBox.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        MatchList.ItemsSource = items;
+        EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (items.Count > 0) MatchList.SelectedIndex = 0;
     }
 
     private Match? Selected => (MatchList.SelectedItem as Item)?.Match;

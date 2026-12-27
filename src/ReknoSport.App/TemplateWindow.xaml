@@ -1,4 +1,5 @@
 <Window x:Class="ReknoSport.App.TemplateWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}"
         Title="Editor template" Width="900" Height="560" WindowStartupLocation="CenterOwner">
   <DockPanel Margin="8">
     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" TextWrapping="Wrap"
@@ -9,14 +10,14 @@
     </StackPanel>
     <DataGrid x:Name="Grid" AutoGenerateColumns="False">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="Nama" Binding="{Binding Name}" Width="*"/>
-        <DataGridTextColumn Header="Grup" Binding="{Binding Group}" Width="110"/>
-        <DataGridTextColumn Header="Hotkey" Binding="{Binding Hotkey}" Width="60"/>
-        <DataGridComboBoxColumn x:Name="ModeColumn" Header="Mode" SelectedItemBinding="{Binding Mode}" Width="100"/>
-        <DataGridTextColumn Header="Lead (s)" Binding="{Binding Lead}" Width="65"/>
-        <DataGridTextColumn Header="Lag (s)" Binding="{Binding Lag}" Width="65"/>
-        <DataGridTextColumn Header="Warna" Binding="{Binding Color}" Width="80"/>
-        <DataGridTextColumn Header="Grup eksklusif" Binding="{Binding Exclusive}" Width="110"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Nama" Binding="{Binding Name}" Width="*"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Grup" Binding="{Binding Group}" Width="110"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Hotkey" Binding="{Binding Hotkey}" Width="60"/>
+        <DataGridComboBoxColumn EditingElementStyle="{StaticResource {x:Type ComboBox}}" x:Name="ModeColumn" Header="Mode" SelectedItemBinding="{Binding Mode}" Width="100"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Lead (s)" Binding="{Binding Lead}" Width="65"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Lag (s)" Binding="{Binding Lag}" Width="65"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Warna" Binding="{Binding Color}" Width="80"/>
+        <DataGridTextColumn EditingElementStyle="{StaticResource EditBox}" Header="Grup eksklusif" Binding="{Binding Exclusive}" Width="110"/>
         <DataGridCheckBoxColumn Header="Tampil" Binding="{Binding Visible}"/>
       </DataGrid.Columns>
     </DataGrid>

@@ -43,6 +43,13 @@ internal static class SmokeTest
         Capture(new TemplateWindow(library.LoadTemplate(match.Id)), folder, "template");
         var main = new MainWindow(library, match);
         Capture(main, folder, "tagging", main.RunSmoke);
+        foreach (var (side, bottom, name) in new[] { (1, 0, "tagging-detail"), (0, 1, "tagging-daftar") })
+        {
+            var window = new MainWindow(library, match);
+            window.SideTabs.SelectedIndex = side;
+            window.BottomTabs.SelectedIndex = bottom;
+            Capture(window, folder, name);
+        }
 
         List<MatchEvent> shown = [.. new Library(Directory.GetFiles(folder, "*.db")[0]).LoadEvents(match.Id)];
         var stats = new StatsWindow(library, match, shown);

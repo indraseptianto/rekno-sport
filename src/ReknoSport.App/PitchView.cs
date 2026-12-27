@@ -32,7 +32,7 @@ public sealed class PitchView : FrameworkElement
     {
         Point At(double x, double y) => new(x * width, y * height);
         var line = new Pen(Brushes.White, 1.5);
-        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x16, 0x65, 0x34)), line, new Rect(0, 0, width, height));
+        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1F, 0x4D, 0x36)), line, new Rect(0, 0, width, height));
         dc.DrawLine(line, At(0.5, 0), At(0.5, 1));
         dc.DrawEllipse(null, line, At(0.5, 0.5), width * 9.15 / 105, width * 9.15 / 105);
         foreach (var left in new[] { true, false })

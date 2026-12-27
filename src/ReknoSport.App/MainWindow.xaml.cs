@@ -16,9 +16,9 @@ namespace ReknoSport.App;
 
 public partial class MainWindow : Window
 {
-    private sealed record EventItem(Guid Id, string Text)
+    private sealed record EventItem(Guid Id, string Minute, string Time, string Code, string Detail, Brush Color)
     {
-        public override string ToString() => Text;
+        public override string ToString() => $"{Minute} {Code} {Detail}";
     }
 
     private sealed record VideoItem(Video Video, string Text)
@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private List<MatchEvent> _shown = [];
     private long? _pendingSeekMs;
     private int? _stripMinute;
+    private readonly Dictionary<string, Button> _codeButtons = [];
     private bool _playing;
     private bool _refreshing;
 
@@ -55,6 +56,8 @@ public partial class MainWindow : Window
         _codes = library.LoadTemplate(match.Id);
         _session = new TaggingSession(library.LoadEvents(match.Id));
         InitializeComponent();
+
+        ShowScoreboard();
 
         _refreshing = true;
         SpeedBox.ItemsSource = new[] { 0.25, 0.5, 1.0, 1.5, 2.0, 4.0 };
@@ -88,16 +91,47 @@ public partial class MainWindow : Window
             if (_video is not null) { _session.StopAll(NowMs); SaveEvents(); }
             Video.Close();
         };
-        Loaded += (_, _) => LoadVideos(null);
+        Loaded += (_, _) =>
+        {
+            if (!App.Smoke) WindowState = WindowState.Maximized;
+            LoadVideos(null);
+        };
     }
 
     private long NowMs => (long)Video.Position.TotalMilliseconds;
-    private string Team => (string)((ComboBoxItem)TeamBox.SelectedItem).Content;
+    // Nilai yang disimpan tetap "Kita"/"Lawan"; tombol menampilkan nama tim.
+    private string Team => TeamThem.IsChecked == true ? "Lawan" : "Kita";
+
+    private void ShowScoreboard()
+    {
+        var teams = _library.Teams().ToDictionary(t => t.Id, t => t.Name);
+        OurName.Text = teams.GetValueOrDefault(_match.OurTeamId) ?? "Kita";
+        OpponentName.Text = teams.GetValueOrDefault(_match.OpponentTeamId) ?? "Lawan";
+        ScoreText.Text = _match.ScoreOur is null || _match.ScoreOpponent is null
+            ? "vs" : $"{_match.ScoreOur} - {_match.ScoreOpponent}";
+        MatchInfo.Text = $"{_match.Competition}  {_match.Date:dd MMM yyyy}".Trim();
+        TeamUs.Content = OurName.Text;
+        TeamThem.Content = OpponentName.Text;
+    }
+
+    private Brush CodeBrush(string name) =>
+        _codes.FirstOrDefault(c => c.Name == name) is { } code
+            ? (Brush)new BrushConverter().ConvertFromString(code.Color)!
+            : Brushes.Gray;
+
+    private void OnMore(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu!.PlacementTarget = button;
+        button.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        button.ContextMenu.IsOpen = true;
+    }
 
     private void Tick()
     {
         TimeText.Text = Format(NowMs);
         Timeline.PositionMs = NowMs;
+        PlayButton.Content = _playing ? "Jeda" : "Putar";
         if (CurrentMinute != _stripMinute) BuildPlayerStrip();
     }
 
@@ -141,23 +175,63 @@ public partial class MainWindow : Window
         // Event lama bisa memakai kode yang sudah tidak ada di template.
         SetChoices(FilterCode, names.Union(_session.Events.Select(e => e.Code)).ToArray());
         CodePanel.Children.Clear();
+        _codeButtons.Clear();
         foreach (var group in _codes.Where(c => c.Visible).GroupBy(c => c.Group))
         {
-            CodePanel.Children.Add(new TextBlock { Text = group.Key, Margin = new Thickness(2, 8, 2, 2) });
-            var wrap = new WrapPanel();
+            CodePanel.Children.Add(new TextBlock
+            {
+                Text = group.Key, Margin = new Thickness(0, 10, 0, 5),
+                Style = (Style)FindResource("MutedText")
+            });
+            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
             foreach (var code in group)
             {
-                var button = new Button
-                {
-                    Content = $"{code.Name} ({code.Hotkey})",
-                    Foreground = Brushes.White,
-                    Background = (Brush)new BrushConverter().ConvertFromString(code.Color)!
-                };
-                button.Click += (_, _) => Press(code);
-                wrap.Children.Add(button);
+                var button = CodeTile(code);
+                _codeButtons[code.Name] = button;
+                grid.Children.Add(button);
             }
-            CodePanel.Children.Add(wrap);
+            CodePanel.Children.Add(grid);
         }
+    }
+
+    /// <summary>Petak kode: garis warna, nama, dan tombol keyboard.</summary>
+    private Button CodeTile(CodeButton code)
+    {
+        var content = new DockPanel { MinHeight = 30 };
+        var bar = new Border
+        {
+            Width = 4, CornerRadius = new CornerRadius(2), Background = CodeBrush(code.Name),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var key = new Border
+        {
+            CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1, 1, 1, 2),
+            BorderBrush = (Brush)FindResource("Line"), Width = 20, Height = 20,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = code.Hotkey.ToString(), FontFamily = (FontFamily)FindResource("ScoreFont"),
+                Foreground = (Brush)FindResource("Muted"),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        DockPanel.SetDock(bar, Dock.Left);
+        DockPanel.SetDock(key, Dock.Right);
+        content.Children.Add(bar);
+        content.Children.Add(key);
+        content.Children.Add(new TextBlock
+        {
+            Text = code.Name, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0)
+        });
+        var button = new Button
+        {
+            Content = content, Padding = new Thickness(6, 5, 6, 5), Margin = new Thickness(0, 0, 6, 6),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = code.Name
+        };
+        button.Style = (Style)FindResource(typeof(Button));
+        button.Click += (_, _) => Press(code);
+        return button;
     }
 
     private void Press(CodeButton code)
@@ -215,18 +289,31 @@ public partial class MainWindow : Window
             var who = string.Join(" ", e.PlayerIds.Where(numbers.ContainsKey).Select(id => $"#{numbers[id]}"));
             var marks = (e.IsFavorite ? " \u2605" : "") + (e.Rating == Rating.None ? "" : $" {e.Rating}");
             var video = _videos.Count > 1 ? $"V{order.GetValueOrDefault(e.VideoId) + 1} " : "";
-            return new EventItem(e.Id,
-                $"{(minute is null ? "--" : minute + "'"),-5} {video}{Format(e.StartMs)}-{Format(e.EndMs)}  {e.Code}  [{e.Team}] {who}  {labels}{marks}  {e.Note}");
+            var detail = string.Join("   ", new[]
+            {
+                e.Team == "Lawan" ? OpponentName.Text : OurName.Text, who, labels + marks, e.Note
+            }.Where(x => x.Length > 0));
+            return new EventItem(e.Id, minute is null ? "--" : minute + "'",
+                $"{video}{Format(e.StartMs)}-{Format(e.EndMs)}", e.Code, detail, CodeBrush(e.Code));
         }).ToList();
         _refreshing = true;
         EventList.ItemsSource = items;
         EventList.SelectedItem = items.FirstOrDefault(i => i.Id == selected);
         _refreshing = false;
         var recording = _session.Recording.Count == 0 ? "" : "Merekam: " + string.Join(", ", _session.Recording);
-        StatusText.Text = $"{items.Count}/{_session.Events.Count} event  {recording}";
+        StatusText.Text = $"{items.Count} dari {_session.Events.Count} event   {recording}";
+        // Kode kontinu yang sedang merekam diberi bingkai aksen.
+        foreach (var (name, button) in _codeButtons)
+        {
+            var on = _session.Recording.Contains(name);
+            button.BorderBrush = on ? (Brush)FindResource("Accent") : Brushes.Transparent;
+            button.BorderThickness = new Thickness(on ? 2 : 1);
+        }
 
+        EmptyVideo.Visibility = _videos.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var onVideo = shown.Where(e => e.VideoId == _video?.Id).ToList();
         var duration = _video is { DurationMs: > 0 } v ? v.DurationMs : onVideo.Select(e => e.EndMs).DefaultIfEmpty(1).Max();
+        Timeline.Periods = _periods.Where(p => p.VideoId == _video?.Id).ToList();
         Timeline.Show(onVideo, _codes, duration, (EventList.SelectedItem as EventItem)?.Id);
         ShowSelection();
     }
@@ -237,7 +324,27 @@ public partial class MainWindow : Window
         var target = Target;
         if (!NoteBox.IsKeyboardFocused) NoteBox.Text = target?.Note ?? "";
         Pitch.Show(target?.Location, target?.EndLocation);
+        TargetTitle.Text = target?.Code ?? "Belum ada event";
+        TargetTime.Text = target is null
+            ? "Tandai kejadian dari tab Kode, lalu lengkapi di sini."
+            : $"{Format(target.StartMs)} sampai {Format(target.EndMs)}";
+        Mark(SuccessButton, target?.Labels.Any(l => l.Text == "Berhasil") == true);
+        Mark(FailButton, target?.Labels.Any(l => l.Text == "Gagal") == true);
+        Mark(FavoriteButton, target?.IsFavorite == true);
+        Mark(GoodButton, target?.Rating == Rating.Good);
+        Mark(BadButton, target?.Rating == Rating.Bad);
+        foreach (var chip in LabelPanel.Children.OfType<Button>().Where(b => ((string)b.Tag).Contains('|')))
+            Mark(chip, target?.Labels.Any(l => $"{l.Group}|{l.Text}" == (string)chip.Tag) == true);
         BuildPlayerStrip();
+    }
+
+    private void Mark(Button button, bool on)
+    {
+        if (on) button.Style = (Style)FindResource("ChipOn");
+        else button.Style = (Style)FindResource(button.Parent == LabelPanel ? "Chip" : typeof(Button));
+        // Tombol di bilah kontrol tidak memakai jarak chip.
+        if (button.Parent != LabelPanel) button.Margin = new Thickness(0, 0, 6, 0);
+        button.Padding = new Thickness(12, 6, 12, 6);
     }
 
     private void BuildPlayerStrip()
@@ -256,8 +363,11 @@ public partial class MainWindow : Window
             squad = squad.Where(p => active.Contains(p.Id) || target?.PlayerIds.Contains(p.Id) == true);
         foreach (var player in squad)
         {
-            var button = new Button { Content = $"{player.Number} {player.Name}" };
-            if (target?.PlayerIds.Contains(player.Id) == true) button.Background = Brushes.Gold;
+            var button = new Button
+            {
+                Content = $"{player.Number} {player.Name}",
+                Style = (Style)FindResource(target?.PlayerIds.Contains(player.Id) == true ? "ChipOn" : "Chip")
+            };
             button.Click += (_, _) => Change(id => _session.TogglePlayer(id, player.Id));
             PlayerPanel.Children.Add(button);
         }
