@@ -23,8 +23,8 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
 2. **Pertandingan baru** → tim kita, lawan, tanggal, kompetisi, skor, venue → **Buka**.
 3. **Tambah video** (bisa beberapa file), lalu tandai **Kickoff babak 1 / 2** di posisi kickoff.
 4. **Lineup** → starter, cadangan, menit masuk dan keluar.
-5. Tag lewat tombol kode atau hotkey. Lengkapi dengan pemain, label, catatan, dan lokasi di diagram lapangan.
-6. Review di daftar event atau timeline dan filter.
+5. Tag lewat tombol di tab **Kode** (pilih tim dulu) atau hotkey. Lengkapi pemain, label, catatan, dan lokasi lapangan di tab **Detail**.
+6. Review di tab **Timeline** atau **Daftar event** (dengan filter).
 7. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
 8. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh) atau **Ekspor video**.
 
@@ -90,7 +90,6 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Playback memakai `MediaElement` WPF, bukan FlyleafLib. Frame step hanya perkiraan (40 ms), dan dukungan codec (terutama MKV) tergantung Windows.
 - Pemain, label, dan catatan dipasang setelah tag dibuat; yang bisa dipilih sebelum tag hanya tim.
 - Satu database bersama untuk semua pertandingan, bukan satu file per proyek.
-- Belum ada migrasi database.
 - UI memakai code-behind, belum MVVM.
 - Ekspor memanggil `ffmpeg.exe`, bukan DLL FFmpeg, dan belum menyertakan gambar (telestrasi belum ada).
 - Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
