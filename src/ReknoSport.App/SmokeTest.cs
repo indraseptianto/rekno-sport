@@ -46,7 +46,8 @@ internal static class SmokeTest
         Capture(main, folder, "tagging", main.RunSmoke);
 
         var saved = new Library(Path.Combine(folder, Directory.GetFiles(folder, "*.db")[0])).LoadEvents(match.Id);
-        if (saved.Count != 5) throw new InvalidOperationException($"Harusnya 5 event tersimpan, ada {saved.Count}.");
+        // Penguasaan Kita berdurasi nol (ditekan di detik 0), jadi tidak disimpan.
+        if (saved.Count != 4) throw new InvalidOperationException($"Harusnya 4 event tersimpan, ada {saved.Count}.");
     }
 
     private static void Capture(Window window, string folder, string name, Action? act = null)
