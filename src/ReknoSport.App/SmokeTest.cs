@@ -16,7 +16,8 @@ internal static class SmokeTest
     public static void Run(string folder)
     {
         Directory.CreateDirectory(folder);
-        var library = new Library(Path.Combine(folder, $"{Guid.NewGuid():N}.db"));
+        var database = Path.Combine(folder, $"{Guid.NewGuid():N}.db");
+        var library = new Library(database);
         var our = library.GetOrAddTeam("Garuda");
         var opponent = library.GetOrAddTeam("Elang");
         library.ImportPlayers(our.Id, Enumerable.Range(1, 11)
@@ -53,7 +54,7 @@ internal static class SmokeTest
             Capture(window, folder, name, side == 1 ? window.ShowFirstEventDetail : null);
         }
 
-        List<MatchEvent> shown = [.. new Library(Directory.GetFiles(folder, "*.db")[0]).LoadEvents(match.Id)];
+        List<MatchEvent> shown = [.. new Library(database).LoadEvents(match.Id)];
         var stats = new StatsWindow(library, match, shown);
         Capture(stats, folder, "statistik-matrix");
         foreach (var (tab, name) in new[] { (1, "statistik-ringkasan"), (2, "statistik-peta") })
@@ -76,7 +77,7 @@ internal static class SmokeTest
 
         CheckDrawing(folder);
 
-        var saved = new Library(Path.Combine(folder, Directory.GetFiles(folder, "*.db")[0])).LoadEvents(match.Id);
+        var saved = new Library(database).LoadEvents(match.Id);
         // Penguasaan Kita berdurasi nol (ditekan di detik 0), jadi tidak disimpan.
         if (saved.Count != 4) throw new InvalidOperationException($"Harusnya 4 event tersimpan, ada {saved.Count}.");
     }
