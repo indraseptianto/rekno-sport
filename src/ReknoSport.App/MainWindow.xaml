@@ -133,11 +133,11 @@
         <DockPanel>
           <WrapPanel DockPanel.Dock="Top" Margin="8,6,8,2">
             <ComboBox x:Name="FilterCode" Width="150" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
-            <ComboBox x:Name="FilterTeam" Width="90" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
+            <ComboBox x:Name="FilterTeam" MinWidth="132" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
             <ComboBox x:Name="FilterPlayer" Width="150" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
-            <ComboBox x:Name="FilterLabel" Width="100" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
-            <ComboBox x:Name="FilterHalf" Width="90" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
-            <ComboBox x:Name="FilterRating" Width="90" Margin="0,0,10,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
+            <ComboBox x:Name="FilterLabel" MinWidth="132" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
+            <ComboBox x:Name="FilterHalf" MinWidth="132" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
+            <ComboBox x:Name="FilterRating" MinWidth="132" Margin="0,0,10,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
             <TextBlock Text="Menit" Style="{StaticResource MutedText}" Margin="0,0,6,4"/>
             <TextBox x:Name="MinuteFromBox" Width="40" Margin="0,0,6,4"/>
             <TextBlock Text="sampai" Style="{StaticResource MutedText}" Margin="0,0,6,4"/>
