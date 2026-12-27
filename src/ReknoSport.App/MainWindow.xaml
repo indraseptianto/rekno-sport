@@ -11,6 +11,8 @@
       <Button Content="Kickoff babak 2" Click="OnKickoff" Tag="2"/>
       <Button Content="Ekspor XML" Click="OnExportXml"/>
       <Button Content="Ekspor CSV" Click="OnExportCsv"/>
+      <Button Content="Impor template" Click="OnImportTemplate"/>
+      <Button Content="Ekspor template" Click="OnExportTemplate"/>
       <ComboBox x:Name="TeamBox" Width="100" Margin="8,2" Focusable="False" SelectedIndex="0">
         <ComboBoxItem Content="Kita"/>
         <ComboBoxItem Content="Lawan"/>
@@ -21,16 +23,45 @@
       <StackPanel x:Name="CodePanel" Margin="4"/>
     </ScrollViewer>
 
-    <DockPanel DockPanel.Dock="Bottom" Height="240">
-      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+    <DockPanel DockPanel.Dock="Bottom" Height="300">
+      <WrapPanel DockPanel.Dock="Top">
         <Button Content="Play / Pause" Click="OnPlayPause"/>
+        <ComboBox x:Name="SpeedBox" Width="70" Margin="2" Focusable="False" SelectionChanged="OnSpeedChanged"/>
         <TextBlock x:Name="TimeText" Margin="8,6" Text="00:00"/>
-        <Button Content="Berhasil" Click="OnOutcome" Tag="Berhasil"/>
-        <Button Content="Gagal" Click="OnOutcome" Tag="Gagal"/>
+        <Button Content="Berhasil" Click="OnLabel" Tag="Hasil|Berhasil"/>
+        <Button Content="Gagal" Click="OnLabel" Tag="Hasil|Gagal"/>
+        <Button Content="Kiri" Click="OnLabel" Tag="Sisi|Kiri"/>
+        <Button Content="Tengah" Click="OnLabel" Tag="Sisi|Tengah"/>
+        <Button Content="Kanan" Click="OnLabel" Tag="Sisi|Kanan"/>
+        <Button Content="Favorit" Click="OnFavorite"/>
+        <Button Content="Good" Click="OnRating" Tag="Good"/>
+        <Button Content="Bad" Click="OnRating" Tag="Bad"/>
         <Button Content="Hapus" Click="OnDelete"/>
         <TextBlock x:Name="StatusText" Margin="8,6" Foreground="#FBBF24"/>
-      </StackPanel>
-      <ListBox x:Name="EventList" Focusable="False" MouseDoubleClick="OnEventDoubleClick"/>
+      </WrapPanel>
+      <WrapPanel DockPanel.Dock="Top">
+        <Button Content="Awal -1s" Click="OnAdjust" Tag="-1000|0"/>
+        <Button Content="Awal +1s" Click="OnAdjust" Tag="1000|0"/>
+        <Button Content="Akhir -1s" Click="OnAdjust" Tag="0|-1000"/>
+        <Button Content="Akhir +1s" Click="OnAdjust" Tag="0|1000"/>
+        <Button Content="Geser semua -1s" Click="OnShiftAll" Tag="-1000"/>
+        <Button Content="Geser semua +1s" Click="OnShiftAll" Tag="1000"/>
+        <ComboBox x:Name="CodeBox" Width="180" Margin="8,2,2,2" Focusable="False"/>
+        <Button Content="Ganti kode" Click="OnChangeCode"/>
+        <TextBlock Text="Catatan (Enter = simpan)" Margin="8,6,4,0"/>
+        <TextBox x:Name="NoteBox" Width="220" Margin="2"/>
+      </WrapPanel>
+      <WrapPanel DockPanel.Dock="Top">
+        <TextBlock Text="Filter:" Margin="4,6"/>
+        <ComboBox x:Name="FilterCode" Width="180" Margin="2" Focusable="False" SelectionChanged="OnFilterChanged"/>
+        <ComboBox x:Name="FilterTeam" Width="100" Margin="2" Focusable="False" SelectionChanged="OnFilterChanged"/>
+        <ComboBox x:Name="FilterOutcome" Width="100" Margin="2" Focusable="False" SelectionChanged="OnFilterChanged"/>
+        <ComboBox x:Name="FilterHalf" Width="100" Margin="2" Focusable="False" SelectionChanged="OnFilterChanged"/>
+        <CheckBox x:Name="FilterFavorite" Content="Favorit saja" Margin="8,6" Foreground="White"
+                  Focusable="False" Click="OnFilterChanged"/>
+      </WrapPanel>
+      <ListBox x:Name="EventList" Focusable="False" MouseDoubleClick="OnEventDoubleClick"
+               SelectionChanged="OnSelectionChanged"/>
     </DockPanel>
 
     <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual"

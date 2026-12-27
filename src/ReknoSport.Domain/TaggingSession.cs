@@ -50,6 +50,37 @@ public sealed class TaggingSession
         if (_open.Count > 0) _open.RemoveAt(_open.Count - 1);
     }
 
+    /// <summary>Event yang terakhir dibuat (bukan yang paling akhir di timeline).</summary>
+    public Guid? LastCreatedId { get; private set; }
+
+    public void ChangeCode(Guid id, string code) => Update(id, e => e with { Code = code });
+
+    public void SetNote(Guid id, string note) => Update(id, e => e with { Note = note.Trim() });
+
+    public void ToggleFavorite(Guid id) => Update(id, e => e with { IsFavorite = !e.IsFavorite });
+
+    /// <summary>Menekan nilai yang sama sekali lagi menghapusnya.</summary>
+    public void ToggleRating(Guid id, Rating rating) =>
+        Update(id, e => e with { Rating = e.Rating == rating ? Rating.None : rating });
+
+    public void AdjustTimes(Guid id, long startDeltaMs, long endDeltaMs) => Update(id, e =>
+    {
+        var start = Math.Max(0, e.StartMs + startDeltaMs);
+        var end = Math.Min(DurationMs, e.EndMs + endDeltaMs);
+        return start < end ? e with { StartMs = start, EndMs = end } : e;
+    });
+
+    /// <summary>
+    /// Geser massal (PRD TAG-07). Ditolak seluruhnya bila ada event yang keluar dari batas video.
+    /// </summary>
+    public bool ShiftAll(long deltaMs)
+    {
+        if (_events.Count == 0 || deltaMs == 0) return false;
+        if (_events.Any(e => e.StartMs + deltaMs < 0 || e.EndMs + deltaMs > DurationMs)) return false;
+        Apply(_events.Select(e => e with { StartMs = e.StartMs + deltaMs, EndMs = e.EndMs + deltaMs }).ToList());
+        return true;
+    }
+
     public void Delete(Guid id)
     {
         if (_events.All(e => e.Id != id)) return;
@@ -57,13 +88,20 @@ public sealed class TaggingSession
     }
 
     /// <summary>Menambah label, atau mengganti label lain dalam grup yang sama.</summary>
-    public void SetLabel(Guid id, EventLabel label)
+    public void SetLabel(Guid id, EventLabel label) => Update(id, e =>
+        e.Labels.Contains(label)
+            ? e
+            : e with { Labels = [.. e.Labels.Where(l => l.Group != label.Group), label] });
+
+    private void Update(Guid id, Func<MatchEvent, MatchEvent> change)
     {
-        if (_events.All(e => e.Id != id)) return;
-        Apply(_events.Select(e => e.Id != id ? e : e with
-        {
-            Labels = [.. e.Labels.Where(l => l.Group != label.Group), label]
-        }).ToList());
+        var index = _events.FindIndex(e => e.Id == id);
+        if (index < 0) return;
+        var changed = change(_events[index]);
+        if (changed == _events[index]) return;
+        var next = _events.ToList();
+        next[index] = changed;
+        Apply(next.OrderBy(e => e.StartMs).ToList());
     }
 
     public bool Undo()
@@ -106,8 +144,11 @@ public sealed class TaggingSession
         Team = team
     };
 
-    private void Commit(List<MatchEvent> created) =>
+    private void Commit(List<MatchEvent> created)
+    {
+        LastCreatedId = created[^1].Id;
         Apply(_events.Concat(created).OrderBy(e => e.StartMs).ToList());
+    }
 
     private void Apply(List<MatchEvent> next)
     {

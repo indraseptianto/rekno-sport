@@ -10,7 +10,7 @@ namespace ReknoSport.Data;
 /// </summary>
 public sealed class ProjectStore
 {
-    private sealed record ProjectData(int Version, List<MatchEvent> Events, List<Period> Periods);
+    private sealed record ProjectData(int Version, List<MatchEvent> Events, List<Period> Periods, List<CodeButton>? Codes = null);
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     private readonly string _path;
@@ -22,12 +22,18 @@ public sealed class ProjectStore
         _data = File.Exists(path)
             ? JsonSerializer.Deserialize<ProjectData>(File.ReadAllText(path), Options)
               ?? throw new InvalidDataException("File proyek kosong.")
-            : new ProjectData(1, [], []);
+            : new ProjectData(1, [], [], [.. FootballTemplate.Default]);
+        if (!File.Exists(path)) Write(_data);
     }
 
     public List<MatchEvent> LoadEvents() => [.. _data.Events];
 
     public List<Period> LoadPeriods() => [.. _data.Periods];
+
+    /// <summary>Salinan template milik pertandingan ini.</summary>
+    public IReadOnlyList<CodeButton> LoadTemplate() => _data.Codes ?? [.. FootballTemplate.Default];
+
+    public void SaveTemplate(IReadOnlyList<CodeButton> codes) => Write(_data with { Codes = [.. codes] });
 
     public void SaveEvents(IReadOnlyList<MatchEvent> events) => Write(_data with { Events = [.. events] });
 

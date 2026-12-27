@@ -8,6 +8,9 @@ namespace ReknoSport.Interop;
 public static class SportscodeXml
 {
     private const string TeamGroup = "Tim";
+    private const string NoteGroup = "Catatan";
+    private const string RatingGroup = "Nilai";
+    private const string FavoriteGroup = "Favorit";
 
     public static XDocument Export(IEnumerable<MatchEvent> events, IEnumerable<CodeButton> codes)
     {
@@ -20,7 +23,10 @@ public static class SportscodeXml
             new XElement("end", Seconds(e.EndMs)),
             new XElement("code", e.Code),
             e.Team.Length > 0 ? Label(TeamGroup, e.Team) : null,
-            e.Labels.Select(l => Label(l.Group, l.Text))));
+            e.Labels.Select(l => Label(l.Group, l.Text)),
+            e.Note.Length > 0 ? Label(NoteGroup, e.Note) : null,
+            e.Rating != Rating.None ? Label(RatingGroup, e.Rating.ToString()) : null,
+            e.IsFavorite ? Label(FavoriteGroup, "Ya") : null));
 
         var rows = codes.Where(c => used.Contains(c.Name)).Select(c => new XElement("row",
             new XElement("code", c.Name),
@@ -39,14 +45,19 @@ public static class SportscodeXml
             var labels = x.Elements("label")
                 .Select(l => new EventLabel((string?)l.Element("group") ?? "", (string?)l.Element("text") ?? ""))
                 .ToList();
+            string? Value(string group) => labels.FirstOrDefault(l => l.Group == group)?.Text;
+            string[] reserved = [TeamGroup, NoteGroup, RatingGroup, FavoriteGroup];
             return new MatchEvent
             {
                 Id = Guid.NewGuid(),
                 Code = (string?)x.Element("code") ?? throw new FormatException("instance tanpa <code>"),
                 StartMs = Milliseconds(x, "start"),
                 EndMs = Milliseconds(x, "end"),
-                Team = labels.FirstOrDefault(l => l.Group == TeamGroup)?.Text ?? "",
-                Labels = labels.Where(l => l.Group != TeamGroup).ToList()
+                Team = Value(TeamGroup) ?? "",
+                Note = Value(NoteGroup) ?? "",
+                Rating = Enum.TryParse<Rating>(Value(RatingGroup), out var rating) ? rating : Rating.None,
+                IsFavorite = Value(FavoriteGroup) is not null,
+                Labels = labels.Where(l => !reserved.Contains(l.Group)).ToList()
             };
         }).ToList();
 

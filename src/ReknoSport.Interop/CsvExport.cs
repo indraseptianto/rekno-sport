@@ -10,7 +10,7 @@ public static class CsvExport
     public static string Build(IEnumerable<MatchEvent> events, IEnumerable<Period> periods)
     {
         var kickoffs = periods.ToList();
-        var csv = new StringBuilder("menit,kode,tim,mulai_detik,selesai_detik,label\r\n");
+        var csv = new StringBuilder("menit,kode,tim,mulai_detik,selesai_detik,label,favorit,nilai,catatan\r\n");
         foreach (var e in events)
         {
             string[] cells =
@@ -20,7 +20,10 @@ public static class CsvExport
                 e.Team,
                 (e.StartMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture),
                 (e.EndMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture),
-                string.Join("; ", e.Labels.Select(l => $"{l.Group}={l.Text}"))
+                string.Join("; ", e.Labels.Select(l => $"{l.Group}={l.Text}")),
+                e.IsFavorite ? "ya" : "",
+                e.Rating switch { Rating.Good => "good", Rating.Bad => "bad", _ => "" },
+                e.Note
             ];
             csv.Append(string.Join(',', cells.Select(Escape))).Append("\r\n");
         }

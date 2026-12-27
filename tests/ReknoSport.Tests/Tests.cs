@@ -79,9 +79,12 @@ public class Tests
         var s = new TaggingSession();
         s.Press(Code("Build-up"), 754_200, "Kita");
         s.SetLabel(s.Events[0].Id, new("Hasil", "Berhasil"));
+        s.SetNote(s.Events[0].Id, "bagus");
+        s.ToggleFavorite(s.Events[0].Id);
         var back = Assert.Single(SportscodeXml.Import(SportscodeXml.Export(s.Events, FootballTemplate.Default)));
         Assert.Equal((749_200L, 759_200L, "Build-up", "Kita"), (back.StartMs, back.EndMs, back.Code, back.Team));
         Assert.Equal(new EventLabel("Hasil", "Berhasil"), Assert.Single(back.Labels));
+        Assert.Equal(("bagus", true), (back.Note, back.IsFavorite));
     }
 
     [Fact]
@@ -117,5 +120,63 @@ public class Tests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Edit_event_bisa_diundo_dan_tag_terakhir_diingat()
+    {
+        var s = new TaggingSession { DurationMs = 100_000 };
+        s.Press(Code("Gol"), 50_000);
+        s.Press(Code("Duel"), 20_000);
+        var duel = s.LastCreatedId!.Value;
+        Assert.Equal("Duel", s.Events.Single(e => e.Id == duel).Code);
+
+        s.ChangeCode(duel, "Intersep");
+        s.SetNote(duel, "  telat menutup  ");
+        s.ToggleFavorite(duel);
+        s.ToggleRating(duel, Rating.Bad);
+        s.AdjustTimes(duel, -1_000, 2_000);
+        var e = s.Events[0];
+        Assert.Equal(("Intersep", "telat menutup", true, Rating.Bad), (e.Code, e.Note, e.IsFavorite, e.Rating));
+        Assert.Equal((14_000L, 27_000L), (e.StartMs, e.EndMs));
+        Assert.True(s.Undo());
+        Assert.Equal(15_000L, s.Events[0].StartMs);
+    }
+
+    [Fact]
+    public void Geser_massal_ditolak_bila_keluar_batas()
+    {
+        var s = new TaggingSession { DurationMs = 100_000 };
+        s.Press(Code("Gol"), 6_000);
+        Assert.False(s.ShiftAll(-2_000));
+        Assert.Equal(1_000L, s.Events[0].StartMs);
+        Assert.True(s.ShiftAll(3_000));
+        Assert.Equal((4_000L, 14_000L), (s.Events[0].StartMs, s.Events[0].EndMs));
+    }
+
+    [Fact]
+    public void Filter_gabungan()
+    {
+        Period[] periods = [new(1, 0, 0), new(2, 3_000_000, 2_700_000)];
+        var s = new TaggingSession();
+        s.Press(Code("Duel"), 60_000, "Kita");
+        s.Press(Code("Duel"), 3_100_000, "Kita");
+        s.Press(Code("Gol"), 3_200_000, "Lawan");
+        var found = new EventFilter(Code: "Duel", Team: "Kita", Half: 2).Apply(s.Events, periods).ToList();
+        Assert.Equal(3_095_000L, Assert.Single(found).StartMs);
+        Assert.Equal("Gol", Assert.Single(new EventFilter(MinuteFrom: 49).Apply(s.Events, periods)).Code);
+    }
+
+    [Fact]
+    public void Template_json_bolak_balik_dan_hotkey_bentrok_ditolak()
+    {
+        var json = CodeTemplate.Serialize(FootballTemplate.Default);
+        Assert.Equal(FootballTemplate.Default.Count, CodeTemplate.Parse(json).Count);
+
+        var clash = CodeTemplate.Serialize([Code("Gol"), Code("Duel") with { Hotkey = 'G' }]);
+        var rejected = false;
+        try { CodeTemplate.Parse(clash); }
+        catch (FormatException) { rejected = true; }
+        Assert.True(rejected);
     }
 }
