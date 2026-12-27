@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Xml.Linq;
 using Microsoft.Win32;
 using ReknoSport.Data;
 using Match = ReknoSport.Domain.Match;
@@ -41,6 +42,7 @@ public partial class MainWindow : Window
     private List<Player> _players = [];
     private List<LineupEntry> _lineup = [];
     private Video? _video;
+    private List<MatchEvent> _shown = [];
     private long? _pendingSeekMs;
     private int? _stripMinute;
     private bool _playing;
@@ -204,6 +206,7 @@ public partial class MainWindow : Window
         var order = _videos.Select((v, i) => (v.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var shown = filter.Apply(_session.Events, _periods)
             .OrderBy(e => order.GetValueOrDefault(e.VideoId)).ThenBy(e => e.StartMs).ToList();
+        _shown = shown;
         var numbers = _players.ToDictionary(p => p.Id, p => p.Number);
         var items = shown.Select(e =>
         {
@@ -573,6 +576,53 @@ public partial class MainWindow : Window
         Export("CSV|*.csv", path => File.WriteAllText(path,
             CsvExport.Build(_session.Events, _periods, _videos, _players), new UTF8Encoding(true)));
 
+    private void PauseVideo()
+    {
+        if (_playing) TogglePlay();
+    }
+
+    private void OnStats(object sender, RoutedEventArgs e)
+    {
+        PauseVideo();
+        new StatsWindow(_library, _match, _shown) { Owner = this }.ShowDialog();
+    }
+
+    private void OnPlaylists(object sender, RoutedEventArgs e)
+    {
+        PauseVideo();
+        new PlaylistWindow(_library, _match, _shown, Target) { Owner = this }.ShowDialog();
+    }
+
+    private void OnImportXml(object sender, RoutedEventArgs e)
+    {
+        if (_video is null)
+        {
+            StatusText.Text = "Tambah video dulu.";
+            return;
+        }
+        var dialog = new OpenFileDialog { Filter = "XML|*.xml" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var imported = SportscodeXml.Import(XDocument.Load(dialog.FileName))
+                .Where(x => x.StartMs >= 0 && x.EndMs > x.StartMs)
+                .Select(x => x with { VideoId = _video.Id }).ToList();
+            if (!Ui.Confirm(this, $"Tambahkan {imported.Count} event ke video yang sedang dibuka?")) return;
+            _session.StopAll(NowMs);
+            _library.SaveEvents(_match.Id, [.. _session.Events, .. imported]);
+            var duration = _session.DurationMs;
+            _session = new TaggingSession(_library.LoadEvents(_match.Id)) { VideoId = _video.Id, DurationMs = duration };
+            _refreshing = true;
+            BuildCodePanel();
+            _refreshing = false;
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(this, $"Impor gagal: {ex.Message}");
+        }
+    }
+
     private void Export(string filter, Action<string> write)
     {
         var dialog = new SaveFileDialog { Filter = filter };
@@ -640,12 +690,15 @@ public partial class MainWindow : Window
         return _codes.FirstOrDefault(c => c.Visible && c.Hotkey == character);
     }
 
+    internal List<MatchEvent> Shown => _shown;
+
     /// <summary>Menjalankan alur utama untuk uji otomatis.</summary>
     internal void RunSmoke()
     {
         foreach (var name in new[] { "Penguasaan Kita", "Penguasaan Lawan" })
             Press(_codes.Single(c => c.Name == name));
         _session.StopAll(600_000);
+        if (_session.Recording.Count != 0) throw new InvalidOperationException("Rekaman belum berhenti.");
         foreach (var (name, at) in new[] { ("Build-up", 300_000L), ("Gol", 900_000L), ("Duel", 1_500_000L) })
             _session.Press(_codes.Single(c => c.Name == name), at, "Kita");
         Persist();

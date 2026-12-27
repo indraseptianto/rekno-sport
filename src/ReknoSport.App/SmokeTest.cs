@@ -1,10 +1,9 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ReknoSport.Data;
 using ReknoSport.Domain;
+using ReknoSport.Export;
 using Match = ReknoSport.Domain.Match;
 
 namespace ReknoSport.App;
@@ -45,6 +44,27 @@ internal static class SmokeTest
         var main = new MainWindow(library, match);
         Capture(main, folder, "tagging", main.RunSmoke);
 
+        List<MatchEvent> shown = [.. new Library(Directory.GetFiles(folder, "*.db")[0]).LoadEvents(match.Id)];
+        var stats = new StatsWindow(library, match, shown);
+        Capture(stats, folder, "statistik-matrix");
+        foreach (var (tab, name) in new[] { (1, "statistik-ringkasan"), (2, "statistik-peta") })
+        {
+            var window = new StatsWindow(library, match, shown);
+            window.Tabs.SelectedIndex = tab;
+            Capture(window, folder, name);
+        }
+        var pdf = Path.Combine(folder, "laporan.pdf");
+        new StatsWindow(library, match, shown).SavePdf(pdf);
+        if (new FileInfo(pdf).Length < 1_000) throw new InvalidOperationException("PDF kosong.");
+
+        var playlists = new PlaylistWindow(library, match, shown, shown[0]);
+        Capture(playlists, folder, "playlist", playlists.RunSmoke);
+        var items = library.Playlists(match.Id).Single().Items;
+        if (items.Count != shown.Count) throw new InvalidOperationException("Isi playlist tidak sesuai.");
+        List<ExportClip> clips = [.. items.Select(i => new ExportClip(i, file))];
+        Capture(new ExportWindow(clips, "Contoh"), folder, "ekspor");
+        Capture(new PlayerWindow(clips), folder, "presentasi");
+
         var saved = new Library(Path.Combine(folder, Directory.GetFiles(folder, "*.db")[0])).LoadEvents(match.Id);
         // Penguasaan Kita berdurasi nol (ditekan di detik 0), jadi tidak disimpan.
         if (saved.Count != 4) throw new InvalidOperationException($"Harusnya 4 event tersimpan, ada {saved.Count}.");
@@ -56,22 +76,7 @@ internal static class SmokeTest
         Pump();
         act?.Invoke();
         Pump();
-        var root = (FrameworkElement)window.Content;
-        var width = (int)Math.Ceiling(root.ActualWidth);
-        var height = (int)Math.Ceiling(root.ActualHeight);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            var area = new Rect(0, 0, width, height);
-            dc.DrawRectangle(window.Background ?? Brushes.White, null, area);
-            dc.DrawRectangle(new VisualBrush(root), null, area);
-        }
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using (var stream = File.Create(Path.Combine(folder, name + ".png")))
-            encoder.Save(stream);
+        Snapshot.Save((FrameworkElement)window.Content, window.Background, Path.Combine(folder, name + ".png"));
         window.Close();
     }
 

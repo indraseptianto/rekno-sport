@@ -22,6 +22,7 @@ internal sealed class LibraryDb(string path) : DbContext
     public DbSet<Period> Periods => Set<Period>();
     public DbSet<LineupEntry> Lineup => Set<LineupEntry>();
     public DbSet<EventRecord> Events => Set<EventRecord>();
+    public DbSet<PlaylistRecord> Playlists => Set<PlaylistRecord>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.UseSqlite($"Data Source={path};Pooling=False");
@@ -41,11 +42,19 @@ internal sealed class LibraryDb(string path) : DbContext
         model.Entity<LineupEntry>().HasKey(x => new { x.MatchId, x.PlayerId });
         model.Entity<EventRecord>().Property(x => x.Id).ValueGeneratedNever();
         model.Entity<EventRecord>().HasIndex(x => x.MatchId);
+        model.Entity<PlaylistRecord>().Property(x => x.Id).ValueGeneratedNever();
     }
 }
 
 internal sealed class MatchTemplate
 {
+    public Guid MatchId { get; set; }
+    public string Json { get; set; } = "";
+}
+
+internal sealed class PlaylistRecord
+{
+    public Guid Id { get; set; }
     public Guid MatchId { get; set; }
     public string Json { get; set; } = "";
 }

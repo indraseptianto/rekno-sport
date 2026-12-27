@@ -7,6 +7,7 @@ public sealed record Team
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string Name { get; init; }
+    public string LogoPath { get; init; } = "";
 }
 
 public sealed record Player

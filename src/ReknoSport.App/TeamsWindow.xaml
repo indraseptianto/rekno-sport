@@ -5,6 +5,7 @@
       <StackPanel DockPanel.Dock="Bottom">
         <TextBox x:Name="TeamNameBox" Margin="0,6"/>
         <Button Content="Tambah tim" Click="OnAddTeam"/>
+        <Button Content="Pilih logo tim" Click="OnLogo" Margin="0,4,0,0"/>
       </StackPanel>
       <ListBox x:Name="TeamList" DisplayMemberPath="Name" SelectionChanged="OnTeamSelected"/>
     </DockPanel>

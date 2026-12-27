@@ -28,19 +28,24 @@ public sealed class PitchView : FrameworkElement
 
     private Point At(double x, double y) => new(x * ActualWidth, y * ActualHeight);
 
-    protected override void OnRender(DrawingContext dc)
+    internal static void DrawPitch(DrawingContext dc, double width, double height)
     {
+        Point At(double x, double y) => new(x * width, y * height);
         var line = new Pen(Brushes.White, 1.5);
-        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x16, 0x65, 0x34)), line,
-            new Rect(0, 0, ActualWidth, ActualHeight));
+        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x16, 0x65, 0x34)), line, new Rect(0, 0, width, height));
         dc.DrawLine(line, At(0.5, 0), At(0.5, 1));
-        dc.DrawEllipse(null, line, At(0.5, 0.5), ActualWidth * 9.15 / 105, ActualWidth * 9.15 / 105);
+        dc.DrawEllipse(null, line, At(0.5, 0.5), width * 9.15 / 105, width * 9.15 / 105);
         foreach (var left in new[] { true, false })
         {
             double X(double metres) => left ? metres / 105 : 1 - metres / 105;
             dc.DrawRectangle(null, line, new Rect(At(X(0), 13.84 / 68), At(X(16.5), 54.16 / 68)));
             dc.DrawRectangle(null, line, new Rect(At(X(0), 24.84 / 68), At(X(5.5), 43.16 / 68)));
         }
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        DrawPitch(dc, ActualWidth, ActualHeight);
 
         if (_start is null) return;
         var from = At(_start.X, _start.Y);

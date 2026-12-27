@@ -24,6 +24,9 @@
       <Button Content="Ekspor template" Click="OnExportTemplate"/>
       <Button Content="Ekspor XML" Click="OnExportXml"/>
       <Button Content="Ekspor CSV" Click="OnExportCsv"/>
+      <Button Content="Impor XML" Click="OnImportXml"/>
+      <Button Content="Statistik" Click="OnStats" FontWeight="Bold"/>
+      <Button Content="Playlist" Click="OnPlaylists" FontWeight="Bold"/>
       <ComboBox x:Name="TeamBox" Width="90" Margin="8,2" Focusable="False" SelectedIndex="0">
         <ComboBoxItem Content="Kita"/>
         <ComboBoxItem Content="Lawan"/>

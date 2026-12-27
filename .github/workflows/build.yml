@@ -11,7 +11,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test tests/ReknoSport.Tests
+      - name: FFmpeg build LGPL
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
+          Expand-Archive "$env:RUNNER_TEMP\ffmpeg.zip" "$env:RUNNER_TEMP\ffmpeg"
+          $exe = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
+          "REKNO_FFMPEG=$exe" >> $env:GITHUB_ENV
+      - run: dotnet test tests/ReknoSport.Tests --logger "console;verbosity=normal"
       - run: dotnet build src/ReknoSport.App -c Release
       - name: Smoke test UI
         timeout-minutes: 3

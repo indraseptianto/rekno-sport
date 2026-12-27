@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ReknoSport.Domain\ReknoSport.Domain.csproj" />
+    <PackageReference Include="ClosedXML" Version="0.105.*" />
+    <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.*" />
+  </ItemGroup>
+</Project>

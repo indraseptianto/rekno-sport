@@ -1,0 +1,31 @@
+<Window x:Class="ReknoSport.App.PlaylistWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Playlist" Width="900" Height="560" WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="8">
+    <DockPanel DockPanel.Dock="Left" Width="230" Margin="0,0,8,0">
+      <StackPanel DockPanel.Dock="Bottom">
+        <TextBox x:Name="NameBox" Margin="0,6"/>
+        <Button Content="Playlist baru" Click="OnNew" Margin="0,0,0,4"/>
+        <Button Content="Hapus playlist" Click="OnDeletePlaylist"/>
+      </StackPanel>
+      <ListBox x:Name="PlaylistList" DisplayMemberPath="Name" SelectionChanged="OnPlaylistSelected"/>
+    </DockPanel>
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <Button x:Name="AddFilteredButton" Click="OnAddFiltered" Padding="8,3" Margin="0,0,6,0"/>
+      <Button x:Name="AddSelectedButton" Content="Tambah event terpilih" Click="OnAddSelected" Padding="8,3" Margin="0,0,6,0"/>
+      <Button Content="Naik" Click="OnUp" Padding="8,3" Margin="0,0,6,0"/>
+      <Button Content="Turun" Click="OnDown" Padding="8,3" Margin="0,0,6,0"/>
+      <Button Content="Buang klip" Click="OnRemove" Padding="8,3" Margin="0,0,6,0"/>
+      <Button Content="Presentasi" Click="OnPresent" Padding="8,3" Margin="0,0,6,0"/>
+      <Button Content="Ekspor video" Click="OnExport" Padding="8,3"/>
+    </WrapPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+      <TextBlock Text="Judul " VerticalAlignment="Center"/>
+      <TextBox x:Name="TitleBox" Width="180" Margin="0,0,8,0"/>
+      <TextBlock Text="Catatan " VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Right" Content="Simpan teks" Click="OnSaveText" Padding="8,2" Margin="6,0,0,0"/>
+      <TextBox x:Name="NoteBox"/>
+    </DockPanel>
+    <ListBox x:Name="ItemList" AllowDrop="True" SelectionChanged="OnItemSelected"
+             PreviewMouseLeftButtonDown="OnDragStart" PreviewMouseMove="OnDragMove" Drop="OnDrop"/>
+  </DockPanel>
+</Window>

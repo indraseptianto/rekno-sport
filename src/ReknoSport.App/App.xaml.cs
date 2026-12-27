@@ -9,6 +9,12 @@ public partial class App : Application
     /// <summary>Mode uji otomatis: tanpa dialog yang menunggu pengguna.</summary>
     public static bool Smoke { get; private set; }
 
+    protected override void OnExit(ExitEventArgs e)
+    {
+        ExportQueue.CancelAll();
+        base.OnExit(e);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);

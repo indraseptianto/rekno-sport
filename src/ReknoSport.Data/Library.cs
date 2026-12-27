@@ -10,7 +10,7 @@ namespace ReknoSport.Data;
 /// </summary>
 public sealed class Library
 {
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
     private readonly string _path;
 
     // Versi terakhir yang tersimpan, per pertandingan. Event bersifat immutable,
@@ -25,19 +25,38 @@ public sealed class Library
         var created = db.Database.EnsureCreated();
         if (created)
         {
-            db.Database.ExecuteSqlRaw("PRAGMA user_version = 1;");
+            db.Database.ExecuteSqlRaw("PRAGMA user_version = 2;");
             db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         }
         else
         {
             var version = db.Database.SqlQueryRaw<int>("SELECT user_version AS Value FROM pragma_user_version")
                 .AsEnumerable().Single();
+            if (version == 1)
+            {
+                UpgradeFrom1(db);
+                version = SchemaVersion;
+            }
             if (version != SchemaVersion)
                 throw new InvalidDataException($"Versi database {version} tidak didukung.");
         }
     }
 
     private LibraryDb Open() => new(_path);
+
+    private void UpgradeFrom1(LibraryDb db)
+    {
+        // Cadangan sebelum mengubah skema.
+        db.Database.ExecuteSqlRaw("PRAGMA wal_checkpoint(FULL);");
+        File.Copy(_path, _path + ".v1.bak", overwrite: true);
+        using var transaction = db.Database.BeginTransaction();
+        db.Database.ExecuteSqlRaw("ALTER TABLE \"Teams\" ADD COLUMN \"LogoPath\" TEXT NOT NULL DEFAULT '';");
+        db.Database.ExecuteSqlRaw(
+            "CREATE TABLE \"Playlists\" (\"Id\" TEXT NOT NULL CONSTRAINT \"PK_Playlists\" PRIMARY KEY, " +
+            "\"MatchId\" TEXT NOT NULL, \"Json\" TEXT NOT NULL);");
+        db.Database.ExecuteSqlRaw("PRAGMA user_version = 2;");
+        transaction.Commit();
+    }
 
     // ---- Tim dan pemain ----
 
@@ -67,6 +86,8 @@ public sealed class Library
         db.SaveChanges();
         return team;
     }
+
+    public void SaveTeam(Team team) => Upsert(team, team.Id);
 
     public void SavePlayer(Player player) => Upsert(player, player.Id);
 
@@ -173,6 +194,25 @@ public sealed class Library
         db.ChangeTracker.Clear();
         db.Lineup.AddRange(entries.Select(e => e with { MatchId = matchId }));
         db.SaveChanges();
+    }
+
+    // ---- Playlist ----
+
+    public List<Playlist> Playlists(Guid matchId)
+    {
+        using var db = Open();
+        return [.. db.Playlists.AsNoTracking().Where(p => p.MatchId == matchId).AsEnumerable()
+            .Select(r => JsonSerializer.Deserialize<Playlist>(r.Json)!).OrderBy(p => p.Name)];
+    }
+
+    public void SavePlaylist(Playlist playlist) => Upsert(
+        new PlaylistRecord { Id = playlist.Id, MatchId = playlist.MatchId, Json = JsonSerializer.Serialize(playlist) },
+        playlist.Id);
+
+    public void DeletePlaylist(Guid id)
+    {
+        using var db = Open();
+        db.Playlists.Where(p => p.Id == id).ExecuteDelete();
     }
 
     // ---- Event ----

@@ -46,6 +46,17 @@ public partial class TeamsWindow : Window
         TeamList.SelectedItem = teams.First(t => t.Id == team.Id);
     }
 
+    private void OnLogo(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTeam is not { } team) return;
+        var dialog = new OpenFileDialog { Filter = "Gambar|*.png;*.jpg;*.jpeg" };
+        if (dialog.ShowDialog(this) != true) return;
+        _library.SaveTeam(team with { LogoPath = dialog.FileName });
+        var teams = _library.Teams();
+        TeamList.ItemsSource = teams;
+        TeamList.SelectedItem = teams.First(t => t.Id == team.Id);
+    }
+
     private void OnSavePlayer(object sender, RoutedEventArgs e)
     {
         if (SelectedTeam is not { } team) return;

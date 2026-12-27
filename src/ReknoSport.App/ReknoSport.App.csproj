@@ -12,5 +12,7 @@
     <ProjectReference Include="..\ReknoSport.Domain\ReknoSport.Domain.csproj" />
     <ProjectReference Include="..\ReknoSport.Data\ReknoSport.Data.csproj" />
     <ProjectReference Include="..\ReknoSport.Interop\ReknoSport.Interop.csproj" />
+    <ProjectReference Include="..\ReknoSport.Export\ReknoSport.Export.csproj" />
+    <ProjectReference Include="..\ReknoSport.Reports\ReknoSport.Reports.csproj" />
   </ItemGroup>
 </Project>
