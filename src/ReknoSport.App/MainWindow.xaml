@@ -1,0 +1,40 @@
+<Window x:Class="ReknoSport.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Rekno Sport" Width="1280" Height="800"
+        Background="#111827" Foreground="White"
+        PreviewKeyDown="OnKeyDown">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4">
+      <Button Content="Buka video" Click="OnOpen"/>
+      <Button Content="Kickoff babak 1" Click="OnKickoff" Tag="1"/>
+      <Button Content="Kickoff babak 2" Click="OnKickoff" Tag="2"/>
+      <Button Content="Ekspor XML" Click="OnExportXml"/>
+      <Button Content="Ekspor CSV" Click="OnExportCsv"/>
+      <ComboBox x:Name="TeamBox" Width="100" Margin="8,2" Focusable="False" SelectedIndex="0">
+        <ComboBoxItem Content="Kita"/>
+        <ComboBoxItem Content="Lawan"/>
+      </ComboBox>
+    </StackPanel>
+
+    <ScrollViewer DockPanel.Dock="Right" Width="300" Focusable="False">
+      <StackPanel x:Name="CodePanel" Margin="4"/>
+    </ScrollViewer>
+
+    <DockPanel DockPanel.Dock="Bottom" Height="240">
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+        <Button Content="Play / Pause" Click="OnPlayPause"/>
+        <TextBlock x:Name="TimeText" Margin="8,6" Text="00:00"/>
+        <Button Content="Berhasil" Click="OnOutcome" Tag="Berhasil"/>
+        <Button Content="Gagal" Click="OnOutcome" Tag="Gagal"/>
+        <Button Content="Hapus" Click="OnDelete"/>
+        <TextBlock x:Name="StatusText" Margin="8,6" Foreground="#FBBF24"/>
+      </StackPanel>
+      <ListBox x:Name="EventList" Focusable="False" MouseDoubleClick="OnEventDoubleClick"/>
+    </DockPanel>
+
+    <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual"
+                  ScrubbingEnabled="True" Stretch="Uniform"
+                  MediaOpened="OnMediaOpened" MediaFailed="OnMediaFailed"/>
+  </DockPanel>
+</Window>

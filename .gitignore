@@ -1,0 +1,4 @@
+bin/
+obj/
+*.rekno.json
+*.rekno.json.tmp
