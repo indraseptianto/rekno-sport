@@ -13,3 +13,23 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet test tests/ReknoSport.Tests
       - run: dotnet build src/ReknoSport.App -c Release
+      - name: Smoke test UI
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $exe = (Resolve-Path src\ReknoSport.App\bin\Release\net10.0-windows\ReknoSport.exe).Path
+          $p = Start-Process $exe -ArgumentList '--smoke', "`"$out`"" -Wait -PassThru
+          if (Test-Path "$out\error.txt") { Get-Content "$out\error.txt" }
+          if ($p.ExitCode -ne 0) { exit 1 }
+          foreach ($png in Get-ChildItem "$out\*.png") {
+            Write-Output "PNG-BEGIN $($png.BaseName)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($png.FullName)) -split '(.{4000})' | Where-Object { $_ }
+            Write-Output "PNG-END"
+          }
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: tangkapan-layar
+          path: ${{ runner.temp }}\smoke\*.png

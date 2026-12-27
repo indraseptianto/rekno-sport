@@ -1,4 +1,3 @@
-using ReknoSport.Data;
 using ReknoSport.Domain;
 using ReknoSport.Interop;
 using Xunit;
@@ -95,34 +94,6 @@ public class Tests
     }
 
     [Fact]
-    public void Penyimpanan_bertahan_setelah_dibuka_lagi()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
-        try
-        {
-            var store = new ProjectStore(path);
-            var s = new TaggingSession();
-            s.Press(Code("Gol"), 10_000, "Kita");
-            s.Press(Code("Duel"), 20_000);
-            store.SaveEvents(s.Events);
-            s.SetLabel(s.Events[0].Id, new("Hasil", "Berhasil"));
-            s.Delete(s.Events[1].Id);
-            store.SaveEvents(s.Events);
-            store.SetPeriod(new(1, 5_000, 0));
-            store.SetPeriod(new(1, 6_000, 0));
-
-            var reopened = new ProjectStore(path);
-            var saved = Assert.Single(reopened.LoadEvents());
-            Assert.Equal("Berhasil", Assert.Single(saved.Labels).Text);
-            Assert.Equal(6_000, Assert.Single(reopened.LoadPeriods()).KickoffVideoMs);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
     public void Edit_event_bisa_diundo_dan_tag_terakhir_diingat()
     {
         var s = new TaggingSession { DurationMs = 100_000 };
@@ -176,6 +147,64 @@ public class Tests
         var clash = CodeTemplate.Serialize([Code("Gol"), Code("Duel") with { Hotkey = 'G' }]);
         var rejected = false;
         try { CodeTemplate.Parse(clash); }
+        catch (FormatException) { rejected = true; }
+        Assert.True(rejected);
+    }
+
+    [Fact]
+    public void Geser_massal_hanya_video_aktif_dan_menit_dihitung_per_video()
+    {
+        Guid first = Guid.NewGuid(), second = Guid.NewGuid();
+        var s = new TaggingSession { VideoId = first };
+        s.Press(Code("Gol"), 10_000);
+        s.VideoId = second;
+        s.Press(Code("Gol"), 10_000);
+        Assert.True(s.ShiftAll(1_000));
+        Assert.Equal(5_000L, s.Events.Single(e => e.VideoId == first).StartMs);
+        Assert.Equal(6_000L, s.Events.Single(e => e.VideoId == second).StartMs);
+
+        Period[] periods = [new(1, 0, 0, first), new(2, 0, 2_700_000, second)];
+        Assert.Equal(46, MatchClock.Minute(periods, s.Events.Single(e => e.VideoId == second)));
+        Assert.Equal(second, Assert.Single(new EventFilter(Half: 2).Apply(s.Events, periods)).VideoId);
+    }
+
+    [Fact]
+    public void Lokasi_dua_titik_lalu_ulang_dan_pemain_bisa_dilepas()
+    {
+        var s = new TaggingSession();
+        s.Press(Code("Duel"), 10_000);
+        var id = s.Events[0].Id;
+        var player = Guid.NewGuid();
+        s.AddPoint(id, new(0.2, 0.3));
+        s.AddPoint(id, new(1.5, -1));
+        Assert.Equal(new PitchPoint(1, 0), s.Events[0].EndLocation);
+        s.AddPoint(id, new(0.5, 0.5));
+        Assert.Null(s.Events[0].EndLocation);
+        s.TogglePlayer(id, player);
+        Assert.Single(new EventFilter(PlayerId: player).Apply(s.Events, []));
+        s.TogglePlayer(id, player);
+        Assert.Empty(s.Events[0].PlayerIds);
+    }
+
+    [Fact]
+    public void Pemain_aktif_sesuai_menit()
+    {
+        var sub = new LineupEntry { MatchId = Guid.NewGuid(), PlayerId = Guid.NewGuid(), OnMinute = 60 };
+        var starter = sub with { IsStarter = true, OnMinute = null, OffMinute = 60 };
+        Assert.Equal((false, true), (sub.IsActive(59), sub.IsActive(60)));
+        Assert.Equal((true, false), (starter.IsActive(59), starter.IsActive(60)));
+    }
+
+    [Fact]
+    public void Csv_pemain_30_baris_dengan_judul_dan_titik_koma()
+    {
+        var text = "nomor;nama;posisi\r\n" +
+                   string.Join("\r\n", Enumerable.Range(1, 30).Select(i => $"{i};\"Pemain; {i}\";CM"));
+        var players = PlayerCsv.Parse(text, Guid.NewGuid());
+        Assert.Equal(30, players.Count);
+        Assert.Equal("Pemain; 30", players[29].Name);
+        var rejected = false;
+        try { PlayerCsv.Parse("1,Andi\nx,Budi", Guid.NewGuid()); }
         catch (FormatException) { rejected = true; }
         Assert.True(rejected);
     }

@@ -1,0 +1,25 @@
+<Window x:Class="ReknoSport.App.MatchDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Data pertandingan" Width="420" SizeToContent="Height" WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="12">
+    <TextBlock Text="Tim kita"/>
+    <ComboBox x:Name="OurBox" IsEditable="True" Margin="0,0,0,6"/>
+    <TextBlock Text="Lawan"/>
+    <ComboBox x:Name="OpponentBox" IsEditable="True" Margin="0,0,0,6"/>
+    <TextBlock Text="Tanggal"/>
+    <DatePicker x:Name="DateBox" Margin="0,0,0,6"/>
+    <TextBlock Text="Kompetisi"/>
+    <TextBox x:Name="CompetitionBox" Margin="0,0,0,6"/>
+    <TextBlock Text="Venue"/>
+    <TextBox x:Name="VenueBox" Margin="0,0,0,6"/>
+    <TextBlock Text="Skor (kita - lawan), boleh kosong"/>
+    <StackPanel Orientation="Horizontal">
+      <TextBox x:Name="ScoreOurBox" Width="50"/>
+      <TextBlock Text=" - "/>
+      <TextBox x:Name="ScoreOpponentBox" Width="50"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button Content="Simpan" Click="OnSave" IsDefault="True" Padding="16,4" Margin="0,0,6,0"/>
+      <Button Content="Batal" IsCancel="True" Padding="16,4"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

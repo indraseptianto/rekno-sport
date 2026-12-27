@@ -10,7 +10,8 @@ public sealed record CodeButton(
     long LeadMs,
     long LagMs,
     string Color,
-    string? ExclusiveGroup = null);
+    string? ExclusiveGroup = null,
+    bool Visible = true);
 
 public sealed record EventLabel(string Group, string Text);
 
@@ -27,10 +28,14 @@ public sealed record MatchEvent
     public string Note { get; init; } = "";
     public Rating Rating { get; init; }
     public bool IsFavorite { get; init; }
+    public Guid VideoId { get; init; }
+    public IReadOnlyList<Guid> PlayerIds { get; init; } = [];
+    public PitchPoint? Location { get; init; }
+    public PitchPoint? EndLocation { get; init; }
 }
 
 /// <summary>Kickoff satu babak: posisi di video dan jam pertandingan saat itu.</summary>
-public sealed record Period(int Number, long KickoffVideoMs, long ClockStartMs);
+public sealed record Period(int Number, long KickoffVideoMs, long ClockStartMs, Guid VideoId = default);
 
 /// <summary>Filter gabungan (PRD TAG-09). Nilai null berarti tidak disaring.</summary>
 public sealed record EventFilter(
@@ -41,22 +46,30 @@ public sealed record EventFilter(
     int? MinuteFrom = null,
     int? MinuteTo = null,
     bool FavoriteOnly = false,
-    Rating? Rating = null)
+    Rating? Rating = null,
+    Guid? PlayerId = null)
 {
     public IEnumerable<MatchEvent> Apply(IEnumerable<MatchEvent> events, IReadOnlyList<Period> periods) =>
         events.Where(e =>
-            (Code is null || e.Code == Code) &&
-            (Team is null || e.Team == Team) &&
-            (Label is null || e.Labels.Any(l => l.Text == Label)) &&
-            (Half is null || MatchClock.Half(periods, e.StartMs) == Half) &&
-            (MinuteFrom is null || MatchClock.Minute(periods, e.StartMs) >= MinuteFrom) &&
-            (MinuteTo is null || MatchClock.Minute(periods, e.StartMs) <= MinuteTo) &&
-            (!FavoriteOnly || e.IsFavorite) &&
-            (Rating is null || e.Rating == Rating));
+        {
+            var own = periods.Where(p => p.VideoId == e.VideoId).ToList();
+            return (Code is null || e.Code == Code) &&
+                (Team is null || e.Team == Team) &&
+                (Label is null || e.Labels.Any(l => l.Text == Label)) &&
+                (Half is null || MatchClock.Half(own, e.StartMs) == Half) &&
+                (MinuteFrom is null || MatchClock.Minute(own, e.StartMs) >= MinuteFrom) &&
+                (MinuteTo is null || MatchClock.Minute(own, e.StartMs) <= MinuteTo) &&
+                (!FavoriteOnly || e.IsFavorite) &&
+                (Rating is null || e.Rating == Rating) &&
+                (PlayerId is null || e.PlayerIds.Contains(PlayerId.Value));
+        });
 }
 
 public static class MatchClock
 {
+    public static int? Minute(IEnumerable<Period> periods, MatchEvent e) =>
+        Minute(periods.Where(p => p.VideoId == e.VideoId), e.StartMs);
+
     public static int? Half(IEnumerable<Period> periods, long videoMs) =>
         periods.Where(p => p.KickoffVideoMs <= videoMs).MaxBy(p => p.KickoffVideoMs)?.Number;
 

@@ -18,6 +18,9 @@ public sealed class TaggingSession
     public IReadOnlyList<MatchEvent> Events => _events;
     public IReadOnlyList<string> Recording => _open.Select(o => o.Code.Name).ToList();
 
+    /// <summary>Video yang sedang ditag. Hentikan rekaman sebelum menggantinya.</summary>
+    public Guid VideoId { get; set; }
+
     /// <summary>Durasi video; dipakai untuk memotong klip di ujung video.</summary>
     public long DurationMs { get; set; } = long.MaxValue;
 
@@ -57,6 +60,8 @@ public sealed class TaggingSession
 
     public void SetNote(Guid id, string note) => Update(id, e => e with { Note = note.Trim() });
 
+    public void SetTeam(Guid id, string team) => Update(id, e => e with { Team = team });
+
     public void ToggleFavorite(Guid id) => Update(id, e => e with { IsFavorite = !e.IsFavorite });
 
     /// <summary>Menekan nilai yang sama sekali lagi menghapusnya.</summary>
@@ -70,14 +75,36 @@ public sealed class TaggingSession
         return start < end ? e with { StartMs = start, EndMs = end } : e;
     });
 
+    public void TogglePlayer(Guid id, Guid playerId) => Update(id, e => e with
+    {
+        PlayerIds = e.PlayerIds.Contains(playerId)
+            ? [.. e.PlayerIds.Where(p => p != playerId)]
+            : [.. e.PlayerIds, playerId]
+    });
+
+    /// <summary>Titik pertama lokasi, titik kedua tujuan umpan; titik ketiga memulai ulang.</summary>
+    public void AddPoint(Guid id, PitchPoint point) => Update(id, e =>
+    {
+        var p = new PitchPoint(Math.Clamp(point.X, 0, 1), Math.Clamp(point.Y, 0, 1));
+        return e.Location is null || e.EndLocation is not null
+            ? e with { Location = p, EndLocation = null }
+            : e with { EndLocation = p };
+    });
+
+    public void ClearPoints(Guid id) => Update(id, e => e with { Location = null, EndLocation = null });
+
     /// <summary>
     /// Geser massal (PRD TAG-07). Ditolak seluruhnya bila ada event yang keluar dari batas video.
     /// </summary>
     public bool ShiftAll(long deltaMs)
     {
-        if (_events.Count == 0 || deltaMs == 0) return false;
-        if (_events.Any(e => e.StartMs + deltaMs < 0 || e.EndMs + deltaMs > DurationMs)) return false;
-        Apply(_events.Select(e => e with { StartMs = e.StartMs + deltaMs, EndMs = e.EndMs + deltaMs }).ToList());
+        // Hanya event milik video yang sedang dibuka.
+        var target = _events.Where(e => e.VideoId == VideoId).ToList();
+        if (target.Count == 0 || deltaMs == 0) return false;
+        if (target.Any(e => e.StartMs + deltaMs < 0 || e.EndMs + deltaMs > DurationMs)) return false;
+        Apply(_events
+            .Select(e => e.VideoId != VideoId ? e : e with { StartMs = e.StartMs + deltaMs, EndMs = e.EndMs + deltaMs })
+            .OrderBy(e => e.StartMs).ToList());
         return true;
     }
 
@@ -141,7 +168,8 @@ public sealed class TaggingSession
         Code = code,
         StartMs = Math.Max(0, startMs),
         EndMs = Math.Min(DurationMs, endMs),
-        Team = team
+        Team = team,
+        VideoId = VideoId
     };
 
     private void Commit(List<MatchEvent> created)

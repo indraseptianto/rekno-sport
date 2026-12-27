@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ReknoSport.Data;
+using Match = ReknoSport.Domain.Match;
 using ReknoSport.Domain;
 using ReknoSport.Interop;
 
@@ -14,35 +15,112 @@ namespace ReknoSport.App;
 
 public partial class MainWindow : Window
 {
-    private sealed record EventItem(Guid Id, long StartMs, string Text)
+    private sealed record EventItem(Guid Id, string Text)
     {
         public override string ToString() => Text;
     }
 
-    private TaggingSession _session = new();
-    private ProjectStore? _store;
-    private IReadOnlyList<CodeButton> _codes = FootballTemplate.Default;
-    private bool _playing;
-    private bool _refreshing;
+    private sealed record VideoItem(Video Video, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    private sealed record PlayerItem(Guid? Id, string Text)
+    {
+        public override string ToString() => Text;
+    }
 
     private const string All = "Semua";
 
-    public MainWindow()
+    private readonly Library _library;
+    private readonly Match _match;
+    private TaggingSession _session;
+    private IReadOnlyList<CodeButton> _codes;
+    private List<Video> _videos = [];
+    private List<Period> _periods = [];
+    private List<Player> _players = [];
+    private List<LineupEntry> _lineup = [];
+    private Video? _video;
+    private long? _pendingSeekMs;
+    private int? _stripMinute;
+    private bool _playing;
+    private bool _refreshing;
+
+    public MainWindow(Library library, Match match)
     {
+        _library = library;
+        _match = match;
+        _codes = library.LoadTemplate(match.Id);
+        _session = new TaggingSession(library.LoadEvents(match.Id));
         InitializeComponent();
+
+        _refreshing = true;
         SpeedBox.ItemsSource = new[] { 0.25, 0.5, 1.0, 1.5, 2.0, 4.0 };
         SpeedBox.SelectedItem = 1.0;
+        ZoomBox.ItemsSource = new[] { 1, 2, 4, 8 };
+        ZoomBox.SelectedItem = 1;
         SetChoices(FilterTeam, "Kita", "Lawan");
-        SetChoices(FilterOutcome, "Berhasil", "Gagal");
+        SetChoices(FilterLabel, "Berhasil", "Gagal", "Kiri", "Tengah", "Kanan", "Ditekan", "Bebas");
         SetChoices(FilterHalf, "1", "2");
+        SetChoices(FilterRating, nameof(Rating.Good), nameof(Rating.Bad));
+        LoadSquad();
         BuildCodePanel();
+        _refreshing = false;
+
+        Pitch.Picked += point => Change(id => _session.AddPoint(id, point));
+        Timeline.Selected += SelectEvent;
+        Timeline.SeekRequested += SeekTo;
+        Timeline.Adjusted += (id, start, end) =>
+        {
+            _session.AdjustTimes(id, start, end);
+            Persist();
+        };
+        TimelineScroll.SizeChanged += (_, _) => ResizeTimeline();
+
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        timer.Tick += (_, _) => TimeText.Text = Format(NowMs);
+        timer.Tick += (_, _) => Tick();
         timer.Start();
+        Closing += (_, _) =>
+        {
+            timer.Stop();
+            if (_video is not null) { _session.StopAll(NowMs); SaveEvents(); }
+            Video.Close();
+        };
+        Loaded += (_, _) => LoadVideos(null);
     }
 
     private long NowMs => (long)Video.Position.TotalMilliseconds;
     private string Team => (string)((ComboBoxItem)TeamBox.SelectedItem).Content;
+
+    private void Tick()
+    {
+        TimeText.Text = Format(NowMs);
+        Timeline.PositionMs = NowMs;
+        if (CurrentMinute != _stripMinute) BuildPlayerStrip();
+    }
+
+    private int? CurrentMinute =>
+        _video is null ? null : MatchClock.Minute(_periods.Where(p => p.VideoId == _video.Id), NowMs);
+
+    private void LoadSquad()
+    {
+        _players = [.. _library.Players(_match.OurTeamId), .. _library.Players(_match.OpponentTeamId)];
+        _lineup = _library.Lineup(_match.Id);
+        var items = new List<PlayerItem> { new(null, "Semua pemain") };
+        items.AddRange(_players.Select(p => new PlayerItem(p.Id, $"{p.Number} {p.Name}")));
+        FilterPlayer.ItemsSource = items;
+        FilterPlayer.SelectedIndex = 0;
+    }
+
+    private void LoadVideos(Guid? select)
+    {
+        _videos = _library.Videos(_match.Id);
+        _periods = _library.Periods(_match.Id);
+        var items = _videos.Select((v, i) => new VideoItem(v, $"{i + 1}. {Path.GetFileName(v.Path)}")).ToList();
+        VideoBox.ItemsSource = items;
+        VideoBox.SelectedItem = items.FirstOrDefault(i => i.Video.Id == select) ?? items.FirstOrDefault();
+        Refresh();
+    }
 
     private static string Format(long ms) => $"{ms / 60000:00}:{ms / 1000 % 60:00}";
 
@@ -61,7 +139,7 @@ public partial class MainWindow : Window
         // Event lama bisa memakai kode yang sudah tidak ada di template.
         SetChoices(FilterCode, names.Union(_session.Events.Select(e => e.Code)).ToArray());
         CodePanel.Children.Clear();
-        foreach (var group in _codes.GroupBy(c => c.Group))
+        foreach (var group in _codes.Where(c => c.Visible).GroupBy(c => c.Group))
         {
             CodePanel.Children.Add(new TextBlock { Text = group.Key, Margin = new Thickness(2, 8, 2, 2) });
             var wrap = new WrapPanel();
@@ -82,73 +160,133 @@ public partial class MainWindow : Window
 
     private void Press(CodeButton code)
     {
-        if (_store is null) return;
+        if (_video is null)
+        {
+            StatusText.Text = "Tambah video dulu.";
+            return;
+        }
         _session.Press(code, NowMs, Team);
         Persist();
     }
 
-    private void Persist()
+    private void SaveEvents()
     {
         try
         {
-            _store?.SaveEvents(_session.Events);
+            _library.SaveEvents(_match.Id, _session.Events);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Gagal menyimpan: {ex.Message}", Title);
+            Ui.Error(this, $"Gagal menyimpan: {ex.Message}");
         }
+    }
+
+    private void Persist()
+    {
+        SaveEvents();
         Refresh();
     }
 
     private void Refresh()
     {
+        if (_refreshing) return;
         var selected = (EventList.SelectedItem as EventItem)?.Id;
-        var periods = _store?.LoadPeriods() ?? [];
         var filter = new EventFilter(
             Code: Choice(FilterCode),
             Team: Choice(FilterTeam),
-            Label: Choice(FilterOutcome),
+            Label: Choice(FilterLabel),
             Half: int.TryParse(Choice(FilterHalf), out var half) ? half : null,
-            FavoriteOnly: FilterFavorite.IsChecked == true);
-        var items = filter.Apply(_session.Events, periods).Select(e =>
+            MinuteFrom: int.TryParse(MinuteFromBox.Text, out var from) ? from : null,
+            MinuteTo: int.TryParse(MinuteToBox.Text, out var to) ? to : null,
+            FavoriteOnly: FilterFavorite.IsChecked == true,
+            Rating: Enum.TryParse<Rating>(Choice(FilterRating), out var rating) ? rating : null,
+            PlayerId: (FilterPlayer.SelectedItem as PlayerItem)?.Id);
+        var order = _videos.Select((v, i) => (v.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var shown = filter.Apply(_session.Events, _periods)
+            .OrderBy(e => order.GetValueOrDefault(e.VideoId)).ThenBy(e => e.StartMs).ToList();
+        var numbers = _players.ToDictionary(p => p.Id, p => p.Number);
+        var items = shown.Select(e =>
         {
-            var minute = MatchClock.Minute(periods, e.StartMs);
+            var minute = MatchClock.Minute(_periods, e);
             var labels = string.Join(", ", e.Labels.Select(l => l.Text));
+            var who = string.Join(" ", e.PlayerIds.Where(numbers.ContainsKey).Select(id => $"#{numbers[id]}"));
             var marks = (e.IsFavorite ? " \u2605" : "") + (e.Rating == Rating.None ? "" : $" {e.Rating}");
-            return new EventItem(e.Id, e.StartMs,
-                $"{(minute is null ? "--" : minute + "'"),-5} {Format(e.StartMs)}-{Format(e.EndMs)}  {e.Code}  [{e.Team}]  {labels}{marks}  {e.Note}");
+            var video = _videos.Count > 1 ? $"V{order.GetValueOrDefault(e.VideoId) + 1} " : "";
+            return new EventItem(e.Id,
+                $"{(minute is null ? "--" : minute + "'"),-5} {video}{Format(e.StartMs)}-{Format(e.EndMs)}  {e.Code}  [{e.Team}] {who}  {labels}{marks}  {e.Note}");
         }).ToList();
         _refreshing = true;
         EventList.ItemsSource = items;
         EventList.SelectedItem = items.FirstOrDefault(i => i.Id == selected);
         _refreshing = false;
-        if ((EventList.SelectedItem as EventItem)?.Id != selected) NoteBox.Text = "";
         var recording = _session.Recording.Count == 0 ? "" : "Merekam: " + string.Join(", ", _session.Recording);
         StatusText.Text = $"{items.Count}/{_session.Events.Count} event  {recording}";
+
+        var onVideo = shown.Where(e => e.VideoId == _video?.Id).ToList();
+        var duration = _video is { DurationMs: > 0 } v ? v.DurationMs : onVideo.Select(e => e.EndMs).DefaultIfEmpty(1).Max();
+        Timeline.Show(onVideo, _codes, duration, (EventList.SelectedItem as EventItem)?.Id);
+        ShowSelection();
     }
 
-    /// <summary>Event terpilih, atau yang terakhir dibuat bila tidak ada pilihan.</summary>
+    /// <summary>Catatan, lokasi, dan pemain mengikuti event yang menjadi sasaran.</summary>
+    private void ShowSelection()
+    {
+        var target = Target;
+        if (!NoteBox.IsKeyboardFocused) NoteBox.Text = target?.Note ?? "";
+        Pitch.Show(target?.Location, target?.EndLocation);
+        BuildPlayerStrip();
+    }
+
+    private void BuildPlayerStrip()
+    {
+        var target = Target;
+        _stripMinute = CurrentMinute;
+        PlayerPanel.Children.Clear();
+        var side = target?.Team.Length > 0 ? target.Team : Team;
+        var teamId = side == "Lawan" ? _match.OpponentTeamId : _match.OurTeamId;
+        var minute = target is null ? _stripMinute : MatchClock.Minute(_periods, target);
+        var active = _lineup.Where(l => minute is null ? l.IsStarter : l.IsActive(minute.Value))
+            .Select(l => l.PlayerId).ToHashSet();
+        var squad = _players.Where(p => p.TeamId == teamId);
+        // Tanpa lineup, tampilkan seluruh skuad.
+        if (_lineup.Count > 0)
+            squad = squad.Where(p => active.Contains(p.Id) || target?.PlayerIds.Contains(p.Id) == true);
+        foreach (var player in squad)
+        {
+            var button = new Button { Content = $"{player.Number} {player.Name}" };
+            if (target?.PlayerIds.Contains(player.Id) == true) button.Background = Brushes.Gold;
+            button.Click += (_, _) => Change(id => _session.TogglePlayer(id, player.Id));
+            PlayerPanel.Children.Add(button);
+        }
+    }
+
     private Guid? TargetId =>
         (EventList.SelectedItem as EventItem)?.Id ?? _session.LastCreatedId;
 
+    /// <summary>Event terpilih, atau yang terakhir dibuat bila tidak ada pilihan.</summary>
+    private MatchEvent? Target => _session.Events.FirstOrDefault(e => e.Id == TargetId);
+
     private void Change(Action<Guid> action)
     {
-        if (_store is null || TargetId is not { } id) return;
-        action(id);
+        if (Target is not { } target) return;
+        action(target.Id);
         Persist();
+    }
+
+    private void SelectEvent(Guid id)
+    {
+        EventList.SelectedItem = EventList.Items.OfType<EventItem>().FirstOrDefault(i => i.Id == id);
+        EventList.ScrollIntoView(EventList.SelectedItem);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_refreshing) return;
-        var id = (EventList.SelectedItem as EventItem)?.Id;
-        NoteBox.Text = _session.Events.FirstOrDefault(x => x.Id == id)?.Note ?? "";
+        ShowSelection();
+        Timeline.Select((EventList.SelectedItem as EventItem)?.Id);
     }
 
-    private void OnFilterChanged(object sender, RoutedEventArgs e)
-    {
-        if (_store is not null) Refresh();
-    }
+    private void OnFilterChanged(object sender, RoutedEventArgs e) => Refresh();
 
     private void OnSpeedChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -172,7 +310,7 @@ public partial class MainWindow : Window
 
     private void OnShiftAll(object sender, RoutedEventArgs e)
     {
-        if (_store is null) return;
+        if (_video is null) return;
         if (_session.ShiftAll(long.Parse((string)((Button)sender).Tag))) Persist();
         else StatusText.Text = "Tidak bisa digeser: ada event di batas video.";
     }
@@ -182,66 +320,176 @@ public partial class MainWindow : Window
         if (CodeBox.SelectedItem is string code) Change(id => _session.ChangeCode(id, code));
     }
 
+    private void OnSwapTeam(object sender, RoutedEventArgs e) =>
+        Change(id => _session.SetTeam(id, Target?.Team == "Kita" ? "Lawan" : "Kita"));
+
+    private void OnClearPoints(object sender, RoutedEventArgs e) => Change(_session.ClearPoints);
+
+    private void ApplyTemplate(IReadOnlyList<CodeButton> codes)
+    {
+        _library.SaveTemplate(_match.Id, codes);
+        _session.StopAll(NowMs);
+        _codes = codes;
+        _refreshing = true;
+        BuildCodePanel();
+        _refreshing = false;
+        Persist();
+    }
+
+    private void OnEditTemplate(object sender, RoutedEventArgs e)
+    {
+        var editor = new TemplateWindow(_codes) { Owner = this };
+        if (editor.ShowDialog() == true) ApplyTemplate(editor.Result!);
+    }
+
     private void OnImportTemplate(object sender, RoutedEventArgs e)
     {
-        if (_store is null) return;
         var dialog = new OpenFileDialog { Filter = "Template|*.json" };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            var codes = CodeTemplate.Parse(File.ReadAllText(dialog.FileName));
-            _store.SaveTemplate(codes);
-            _codes = codes;
+            ApplyTemplate(CodeTemplate.Parse(File.ReadAllText(dialog.FileName)));
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Template ditolak: {ex.Message}", Title);
-            return;
+            Ui.Error(this, $"Template ditolak: {ex.Message}");
         }
-        _session.StopAll(NowMs);
-        BuildCodePanel();
-        Persist();
+    }
+
+    private void OnLineup(object sender, RoutedEventArgs e)
+    {
+        new LineupWindow(_library, _match) { Owner = this }.ShowDialog();
+        _refreshing = true;
+        LoadSquad();
+        _refreshing = false;
+        Refresh();
     }
 
     private void OnExportTemplate(object sender, RoutedEventArgs e) =>
         Export("Template|*.json", path => File.WriteAllText(path, CodeTemplate.Serialize(_codes)));
 
-    private void OnOpen(object sender, RoutedEventArgs e)
+    private void OnAddVideo(object sender, RoutedEventArgs e)
     {
+        var dialog = new OpenFileDialog { Filter = "Video|*.mp4;*.mov;*.mkv;*.avi", Multiselect = true };
+        if (dialog.ShowDialog(this) != true) return;
+        Guid? added = null;
+        foreach (var file in dialog.FileNames.Order())
+        {
+            try
+            {
+                var video = new Video
+                {
+                    MatchId = _match.Id,
+                    Path = file,
+                    Order = _library.Videos(_match.Id).Select(v => v.Order).DefaultIfEmpty(0).Max() + 1,
+                    Fingerprint = Fingerprint.Of(file)
+                };
+                _library.SaveVideo(video);
+                added ??= video.Id;
+                ImportLegacy(video);
+            }
+            catch (Exception ex)
+            {
+                Ui.Error(this, $"{Path.GetFileName(file)}: {ex.Message}");
+            }
+        }
+        if (added is not null) LoadVideos(added);
+    }
+
+    private void ImportLegacy(Video video)
+    {
+        var path = video.Path + ".rekno.json";
+        if (!File.Exists(path) || !Ui.Confirm(this, $"Ada tag versi lama untuk {Path.GetFileName(video.Path)}. Impor?"))
+            return;
+        var (events, periods) = LegacyImport.Read(path, video.Id);
+        foreach (var period in periods) _library.SetPeriod(_match.Id, period);
+        _library.SaveEvents(_match.Id, [.. _session.Events, .. events]);
+        _session = new TaggingSession(_library.LoadEvents(_match.Id));
+    }
+
+    private void OnVideoSelected(object sender, SelectionChangedEventArgs e)
+    {
+        var next = (VideoBox.SelectedItem as VideoItem)?.Video;
+        if (next is null || next.Id == _video?.Id) return;
+        Open(next);
+        Refresh();
+    }
+
+    private void Open(Video video)
+    {
+        if (_video is not null)
+        {
+            _session.StopAll(NowMs);
+            SaveEvents();
+        }
+        _video = video;
+        _session.VideoId = video.Id;
+        _session.DurationMs = video.DurationMs > 0 ? video.DurationMs : long.MaxValue;
+        _playing = false;
+        Video.Close();
+        Video.Source = null;
+        if (!File.Exists(video.Path))
+        {
+            if (Ui.Confirm(this, $"Video tidak ditemukan:\n{video.Path}\n\nCari filenya sekarang?")) Relink();
+            return;
+        }
+        Video.Source = new Uri(video.Path);
+        Video.Play();
+        Video.Pause();
+    }
+
+    private void OnRelink(object sender, RoutedEventArgs e) => Relink();
+
+    private void Relink()
+    {
+        if (_video is null) return;
         var dialog = new OpenFileDialog { Filter = "Video|*.mp4;*.mov;*.mkv;*.avi" };
         if (dialog.ShowDialog(this) != true) return;
-
+        string fingerprint;
         try
         {
-            var store = new ProjectStore(dialog.FileName + ".rekno.json");
-            CodeTemplate.Validate(store.LoadTemplate());
-            _store = store;
+            fingerprint = Fingerprint.Of(dialog.FileName);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"File proyek tidak bisa dibaca: {ex.Message}", Title);
+            Ui.Error(this, ex.Message);
             return;
         }
-        _session = new TaggingSession(_store.LoadEvents());
-        _codes = _store.LoadTemplate();
-        NoteBox.Text = "";
-        BuildCodePanel();
-        Video.Source = new Uri(dialog.FileName);
-        Video.Play();
-        Video.Pause();
-        _playing = false;
-        Refresh();
+        if (_video.Fingerprint != fingerprint &&
+            !Ui.Confirm(this, "Isi file ini berbeda dari video asal. Tetap pakai?")) return;
+        var updated = _video with { Path = dialog.FileName, Fingerprint = fingerprint };
+        _library.SaveVideo(updated);
+        _video = null;
+        LoadVideos(updated.Id);
     }
 
     private void OnMediaOpened(object sender, RoutedEventArgs e)
     {
+        if (_video is null) return;
         if (Video.NaturalDuration.HasTimeSpan)
-            _session.DurationMs = (long)Video.NaturalDuration.TimeSpan.TotalMilliseconds;
+        {
+            var duration = (long)Video.NaturalDuration.TimeSpan.TotalMilliseconds;
+            _session.DurationMs = duration;
+            if (_video.DurationMs != duration)
+            {
+                _video = _video with { DurationMs = duration };
+                _library.SaveVideo(_video);
+                _videos = _library.Videos(_match.Id);
+                Refresh();
+            }
+        }
         if (SpeedBox.SelectedItem is double speed) Video.SpeedRatio = speed;
+        if (_pendingSeekMs is { } ms)
+        {
+            Video.Position = TimeSpan.FromMilliseconds(ms);
+            _pendingSeekMs = null;
+        }
     }
 
-    private void OnMediaFailed(object sender, ExceptionRoutedEventArgs e) =>
-        MessageBox.Show(this, $"Video tidak bisa diputar: {e.ErrorException.Message}", Title);
+    private void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        if (!App.Smoke) Ui.Error(this, $"Video tidak bisa diputar: {e.ErrorException.Message}");
+    }
 
     private void OnPlayPause(object sender, RoutedEventArgs e) => TogglePlay();
 
@@ -251,20 +499,44 @@ public partial class MainWindow : Window
         _playing = !_playing;
     }
 
-    private void Seek(long deltaMs) =>
-        Video.Position = TimeSpan.FromMilliseconds(Math.Max(0, NowMs + deltaMs));
+    private void Seek(long deltaMs) => SeekTo(NowMs + deltaMs);
+
+    private void SeekTo(long ms) =>
+        Video.Position = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+
+    private void StepSpeed(int step)
+    {
+        SpeedBox.SelectedIndex = Math.Clamp(SpeedBox.SelectedIndex + step, 0, SpeedBox.Items.Count - 1);
+    }
+
+    private void OnZoomChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Timeline is not null) ResizeTimeline();
+    }
+
+    private void ResizeTimeline()
+    {
+        if (ZoomBox.SelectedItem is int zoom)
+            Timeline.Width = Math.Max(300, TimelineScroll.ActualWidth - 20) * zoom;
+    }
+
+    private void OnTimelineScroll(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.HorizontalChange != 0) Timeline.LabelOffset = e.HorizontalOffset;
+    }
 
     private void OnKickoff(object sender, RoutedEventArgs e)
     {
-        if (_store is null) return;
+        if (_video is null) return;
         var number = int.Parse((string)((Button)sender).Tag);
         try
         {
-            _store.SetPeriod(new Period(number, NowMs, (number - 1) * 45 * 60_000L));
+            _library.SetPeriod(_match.Id, new Period(number, NowMs, (number - 1) * 45 * 60_000L, _video.Id));
+            _periods = _library.Periods(_match.Id);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Gagal menyimpan: {ex.Message}", Title);
+            Ui.Error(this, $"Gagal menyimpan: {ex.Message}");
         }
         Refresh();
     }
@@ -281,20 +553,28 @@ public partial class MainWindow : Window
 
     private void OnEventDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (EventList.SelectedItem is EventItem item)
-            Video.Position = TimeSpan.FromMilliseconds(item.StartMs);
+        var id = (EventList.SelectedItem as EventItem)?.Id;
+        if (_session.Events.FirstOrDefault(x => x.Id == id) is not { } target) return;
+        if (target.VideoId == _video?.Id)
+        {
+            SeekTo(target.StartMs);
+            return;
+        }
+        _pendingSeekMs = target.StartMs;
+        VideoBox.SelectedItem = VideoBox.Items.OfType<VideoItem>().FirstOrDefault(v => v.Video.Id == target.VideoId);
     }
 
+    // XML bergaya Sportscode merujuk ke satu video.
     private void OnExportXml(object sender, RoutedEventArgs e) =>
-        Export("XML|*.xml", path => SportscodeXml.Export(_session.Events, _codes).Save(path));
+        Export("XML|*.xml", path => SportscodeXml
+            .Export(_session.Events.Where(x => x.VideoId == _video?.Id), _codes).Save(path));
 
     private void OnExportCsv(object sender, RoutedEventArgs e) =>
         Export("CSV|*.csv", path => File.WriteAllText(path,
-            CsvExport.Build(_session.Events, _store!.LoadPeriods()), new UTF8Encoding(true)));
+            CsvExport.Build(_session.Events, _periods, _videos, _players), new UTF8Encoding(true)));
 
     private void Export(string filter, Action<string> write)
     {
-        if (_store is null) return;
         var dialog = new SaveFileDialog { Filter = filter };
         if (dialog.ShowDialog(this) != true) return;
         try
@@ -303,19 +583,20 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Ekspor gagal: {ex.Message}", Title);
+            Ui.Error(this, $"Ekspor gagal: {ex.Message}");
         }
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (_store is null) return;
-        if (NoteBox.IsKeyboardFocused)
+        if (Keyboard.FocusedElement is TextBox box)
         {
             // Saat mengetik, hotkey nonaktif.
             if (e.Key is not (Key.Enter or Key.Escape)) return;
-            if (e.Key == Key.Enter) Change(id => _session.SetNote(id, NoteBox.Text));
+            var note = box == NoteBox ? NoteBox.Text : null;
             Focus();
+            if (e.Key == Key.Enter && note is not null) Change(id => _session.SetNote(id, note));
+            else Refresh();
             e.Handled = true;
             return;
         }
@@ -333,6 +614,8 @@ public partial class MainWindow : Window
         // MediaElement tidak punya frame step; 40 ms = perkiraan 1 frame pada 25 fps.
         else if (e.Key == Key.OemComma) Seek(-40);
         else if (e.Key == Key.OemPeriod) Seek(40);
+        else if (e.Key == Key.OemOpenBrackets) StepSpeed(-1);
+        else if (e.Key == Key.OemCloseBrackets) StepSpeed(1);
         else if (e.Key == Key.Enter) { _session.StopAll(NowMs); Persist(); }
         else if (e.Key == Key.Escape) { _session.CancelLastRecording(); Refresh(); }
         else if (e.Key == Key.Back) DeleteLast();
@@ -343,7 +626,6 @@ public partial class MainWindow : Window
     private void DeleteLast()
     {
         EventList.SelectedItem = null;
-        NoteBox.Text = "";
         DeleteTarget();
     }
 
@@ -355,6 +637,25 @@ public partial class MainWindow : Window
             >= Key.D0 and <= Key.D9 => (char)('0' + (key - Key.D0)),
             _ => '\0'
         };
-        return _codes.FirstOrDefault(c => c.Hotkey == character);
+        return _codes.FirstOrDefault(c => c.Visible && c.Hotkey == character);
+    }
+
+    /// <summary>Menjalankan alur utama untuk uji otomatis.</summary>
+    internal void RunSmoke()
+    {
+        foreach (var name in new[] { "Penguasaan Kita", "Penguasaan Lawan" })
+            Press(_codes.Single(c => c.Name == name));
+        _session.StopAll(600_000);
+        foreach (var (name, at) in new[] { ("Build-up", 300_000L), ("Gol", 900_000L), ("Duel", 1_500_000L) })
+            _session.Press(_codes.Single(c => c.Name == name), at, "Kita");
+        Persist();
+        var last = _session.LastCreatedId!.Value;
+        SelectEvent(last);
+        Change(id => _session.TogglePlayer(id, _players[0].Id));
+        Change(id => _session.AddPoint(id, new PitchPoint(0.4, 0.3)));
+        Change(id => _session.AddPoint(id, new PitchPoint(0.8, 0.55)));
+        Change(id => _session.SetLabel(id, new EventLabel("Hasil", "Berhasil")));
+        Change(_session.ToggleFavorite);
+        if (PlayerPanel.Children.Count == 0) throw new InvalidOperationException("Strip pemain kosong.");
     }
 }
