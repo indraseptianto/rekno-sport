@@ -48,7 +48,7 @@ internal static class SmokeTest
             var window = new MainWindow(library, match);
             window.SideTabs.SelectedIndex = side;
             window.BottomTabs.SelectedIndex = bottom;
-            Capture(window, folder, name);
+            Capture(window, folder, name, side == 1 ? window.ShowFirstEventDetail : null);
         }
 
         List<MatchEvent> shown = [.. new Library(Directory.GetFiles(folder, "*.db")[0]).LoadEvents(match.Id)];

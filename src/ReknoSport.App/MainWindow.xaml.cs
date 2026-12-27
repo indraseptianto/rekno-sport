@@ -31,7 +31,6 @@ public partial class MainWindow : Window
         public override string ToString() => Text;
     }
 
-    private const string All = "Semua";
 
     private readonly Library _library;
     private readonly Match _match;
@@ -64,10 +63,10 @@ public partial class MainWindow : Window
         SpeedBox.SelectedItem = 1.0;
         ZoomBox.ItemsSource = new[] { 1, 2, 4, 8 };
         ZoomBox.SelectedItem = 1;
-        SetChoices(FilterTeam, "Kita", "Lawan");
-        SetChoices(FilterLabel, "Berhasil", "Gagal", "Kiri", "Tengah", "Kanan", "Ditekan", "Bebas");
-        SetChoices(FilterHalf, "1", "2");
-        SetChoices(FilterRating, nameof(Rating.Good), nameof(Rating.Bad));
+        SetChoices(FilterTeam, "Semua tim", "Kita", "Lawan");
+        SetChoices(FilterLabel, "Semua label", "Berhasil", "Gagal", "Kiri", "Tengah", "Kanan", "Ditekan", "Bebas");
+        SetChoices(FilterHalf, "Semua babak", "1", "2");
+        SetChoices(FilterRating, "Semua nilai", nameof(Rating.Good), nameof(Rating.Bad));
         LoadSquad();
         BuildCodePanel();
         _refreshing = false;
@@ -160,20 +159,21 @@ public partial class MainWindow : Window
 
     private static string Format(long ms) => $"{ms / 60000:00}:{ms / 1000 % 60:00}";
 
-    private static void SetChoices(ComboBox box, params string[] values)
+    // Item pertama berarti tidak disaring.
+    private static void SetChoices(ComboBox box, string all, params string[] values)
     {
-        box.ItemsSource = new[] { All }.Concat(values).ToList();
+        box.ItemsSource = new[] { all }.Concat(values).ToList();
         box.SelectedIndex = 0;
     }
 
-    private static string? Choice(ComboBox box) => box.SelectedItem is string s && s != All ? s : null;
+    private static string? Choice(ComboBox box) => box.SelectedIndex > 0 ? (string)box.SelectedItem : null;
 
     private void BuildCodePanel()
     {
         var names = _codes.Select(c => c.Name).ToArray();
         CodeBox.ItemsSource = names;
         // Event lama bisa memakai kode yang sudah tidak ada di template.
-        SetChoices(FilterCode, names.Union(_session.Events.Select(e => e.Code)).ToArray());
+        SetChoices(FilterCode, "Semua kode", names.Union(_session.Events.Select(e => e.Code)).ToArray());
         CodePanel.Children.Clear();
         _codeButtons.Clear();
         foreach (var group in _codes.Where(c => c.Visible).GroupBy(c => c.Group))
@@ -326,7 +326,7 @@ public partial class MainWindow : Window
         Pitch.Show(target?.Location, target?.EndLocation);
         TargetTitle.Text = target?.Code ?? "Belum ada event";
         TargetTime.Text = target is null
-            ? "Tandai kejadian dari tab Kode, lalu lengkapi di sini."
+            ? "Tandai dari tab Kode, atau pilih event di daftar."
             : $"{Format(target.StartMs)} sampai {Format(target.EndMs)}";
         Mark(SuccessButton, target?.Labels.Any(l => l.Text == "Berhasil") == true);
         Mark(FailButton, target?.Labels.Any(l => l.Text == "Gagal") == true);
@@ -801,6 +801,12 @@ public partial class MainWindow : Window
     }
 
     internal List<MatchEvent> Shown => _shown;
+
+    internal void ShowFirstEventDetail()
+    {
+        if (EventList.Items.Count > 0) EventList.SelectedIndex = EventList.Items.Count - 1;
+        SideTabs.SelectedIndex = 1;
+    }
 
     /// <summary>Menjalankan alur utama untuk uji otomatis.</summary>
     internal void RunSmoke()

@@ -6,8 +6,8 @@
     <ComboBox x:Name="OurBox" IsEditable="True" Margin="0,0,0,6"/>
     <TextBlock Text="Lawan"/>
     <ComboBox x:Name="OpponentBox" IsEditable="True" Margin="0,0,0,6"/>
-    <TextBlock Text="Tanggal"/>
-    <DatePicker x:Name="DateBox" Margin="0,0,0,6" Foreground="#141619"/>
+    <TextBlock Text="Tanggal (hh-bb-tttt)"/>
+    <TextBox x:Name="DateBox" Margin="0,0,0,6"/>
     <TextBlock Text="Kompetisi"/>
     <TextBox x:Name="CompetitionBox" Margin="0,0,0,6"/>
     <TextBlock Text="Venue"/>

@@ -9,14 +9,15 @@ internal static class Snapshot
 {
     public static void Save(FrameworkElement element, Brush? background, string path)
     {
-        var width = (int)Math.Ceiling(element.ActualWidth);
-        var height = (int)Math.Ceiling(element.ActualHeight);
+        var margin = element.Margin;
+        var width = (int)Math.Ceiling(element.ActualWidth + margin.Left + margin.Right);
+        var height = (int)Math.Ceiling(element.ActualHeight + margin.Top + margin.Bottom);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            var area = new Rect(0, 0, width, height);
-            dc.DrawRectangle(background ?? Brushes.White, null, area);
-            dc.DrawRectangle(new VisualBrush(element), null, area);
+            dc.DrawRectangle(background ?? Brushes.White, null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new VisualBrush(element), null,
+                new Rect(margin.Left, margin.Top, element.ActualWidth, element.ActualHeight));
         }
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);

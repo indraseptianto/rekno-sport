@@ -195,7 +195,8 @@
             </ToggleButton>
             <ContentPresenter x:Name="Selected" IsHitTestVisible="False" Margin="10,4,24,4" VerticalAlignment="Center"
                               Content="{TemplateBinding SelectionBoxItem}"
-                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
             <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="2,2,22,2" BorderBrush="Transparent"
                      Background="Transparent" VerticalAlignment="Center" Padding="4,2"/>
             <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False"

@@ -139,7 +139,8 @@
             <ComboBox x:Name="FilterHalf" Width="90" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
             <ComboBox x:Name="FilterRating" Width="90" Margin="0,0,10,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
             <TextBlock Text="Menit" Style="{StaticResource MutedText}" Margin="0,0,6,4"/>
-            <TextBox x:Name="MinuteFromBox" Width="40" Margin="0,0,4,4"/>
+            <TextBox x:Name="MinuteFromBox" Width="40" Margin="0,0,6,4"/>
+            <TextBlock Text="sampai" Style="{StaticResource MutedText}" Margin="0,0,6,4"/>
             <TextBox x:Name="MinuteToBox" Width="40" Margin="0,0,10,4"/>
             <CheckBox x:Name="FilterFavorite" Content="Favorit" Margin="0,0,0,4" VerticalAlignment="Center"
                       Focusable="False" Click="OnFilterChanged"/>
@@ -183,12 +184,15 @@
                     SelectionChanged="OnSpeedChanged"/>
           <Button Content="Kickoff 1" Click="OnKickoff" Tag="1" Margin="0,0,4,0"/>
           <Button Content="Kickoff 2" Click="OnKickoff" Tag="2" Margin="0,0,8,0"/>
-          <ComboBox x:Name="VideoBox" Width="150" Focusable="False" SelectionChanged="OnVideoSelected"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
-    <TextBlock DockPanel.Dock="Bottom" x:Name="StatusText" Style="{StaticResource MutedText}" Margin="12,4"/>
+    <DockPanel DockPanel.Dock="Bottom" Margin="10,4">
+      <ComboBox x:Name="VideoBox" DockPanel.Dock="Left" Width="260" Focusable="False"
+                SelectionChanged="OnVideoSelected"/>
+      <TextBlock x:Name="StatusText" Style="{StaticResource MutedText}" Margin="12,0" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
 
     <Grid Background="Black">
       <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual"

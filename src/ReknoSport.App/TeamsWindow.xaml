@@ -10,13 +10,13 @@
       </StackPanel>
       <ListBox x:Name="TeamList" DisplayMemberPath="Name" SelectionChanged="OnTeamSelected"/>
     </DockPanel>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
       <TextBlock Text="No " Margin="0,4,0,0"/><TextBox x:Name="NumberBox" Width="40" Margin="0,0,8,0"/>
       <TextBlock Text="Nama " Margin="0,4,0,0"/><TextBox x:Name="NameBox" Width="180" Margin="0,0,8,0"/>
       <TextBlock Text="Posisi " Margin="0,4,0,0"/><TextBox x:Name="PositionBox" Width="60" Margin="0,0,8,0"/>
       <Button Content="Simpan pemain" Click="OnSavePlayer" Padding="8,2" Margin="0,0,6,0"/>
       <Button Content="Impor CSV" Click="OnImport" Padding="8,2"/>
-    </StackPanel>
+    </WrapPanel>
     <DataGrid x:Name="PlayerGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="OnPlayerSelected">
       <DataGrid.Columns>
         <DataGridTextColumn Header="No" Binding="{Binding Number}" Width="50"/>
