@@ -287,7 +287,7 @@ public partial class MainWindow : Window
             var minute = MatchClock.Minute(_periods, e);
             var labels = string.Join(", ", e.Labels.Select(l => l.Text));
             var who = string.Join(" ", e.PlayerIds.Where(numbers.ContainsKey).Select(id => $"#{numbers[id]}"));
-            var marks = (e.IsFavorite ? " \u2605" : "") + (e.Rating == Rating.None ? "" : $" {e.Rating}");
+            var marks = (e.Drawings.Count > 0 ? " \u270e" : "") + (e.IsFavorite ? " \u2605" : "") + (e.Rating == Rating.None ? "" : $" {e.Rating}");
             var video = _videos.Count > 1 ? $"V{order.GetValueOrDefault(e.VideoId) + 1} " : "";
             var detail = string.Join("   ", new[]
             {
@@ -336,6 +336,116 @@ public partial class MainWindow : Window
         foreach (var chip in LabelPanel.Children.OfType<Button>().Where(b => ((string)b.Tag).Contains('|')))
             Mark(chip, target?.Labels.Any(l => $"{l.Group}|{l.Text}" == (string)chip.Tag) == true);
         BuildPlayerStrip();
+        BuildSceneList(target);
+    }
+
+    private void BuildSceneList(MatchEvent? target)
+    {
+        ScenePanel.Children.Clear();
+        foreach (var scene in target?.Drawings ?? [])
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var remove = new Button { Content = "Hapus", Padding = new Thickness(10, 4, 10, 4) };
+            var edit = new Button
+            {
+                Content = "Ubah", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0)
+            };
+            var eventId = target!.Id;
+            var current = scene;
+            remove.Click += (_, _) => { _session.RemoveScene(eventId, current.Id); Persist(); };
+            edit.Click += async (_, _) => await EditSceneAsync(eventId, current);
+            DockPanel.SetDock(remove, Dock.Right);
+            DockPanel.SetDock(edit, Dock.Right);
+            row.Children.Add(remove);
+            row.Children.Add(edit);
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{Format(scene.TimeMs)}, berhenti {scene.FreezeMs / 1000} dtk",
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            ScenePanel.Children.Add(row);
+        }
+        if (ScenePanel.Children.Count == 0)
+            ScenePanel.Children.Add(new TextBlock
+            {
+                Text = "Belum ada. Jeda di momennya, lalu klik Gambar.", TextWrapping = TextWrapping.Wrap,
+                Style = (Style)FindResource("MutedText")
+            });
+    }
+
+    private async void OnDraw(object sender, RoutedEventArgs e) => await DrawAsync();
+
+    /// <summary>Gambar menempel pada event yang mencakup posisi video saat ini.</summary>
+    private async Task DrawAsync()
+    {
+        if (_video is null)
+        {
+            StatusText.Text = "Tambah video dulu.";
+            return;
+        }
+        PauseVideo();
+        var now = NowMs;
+        bool Covers(MatchEvent x) => x.VideoId == _video.Id && now >= x.StartMs && now < x.EndMs;
+        var target = Target is { } selected && Covers(selected)
+            ? selected
+            // Yang terpendek paling spesifik (bukan rekaman penguasaan yang panjang).
+            : _session.Events.Where(Covers).MinBy(x => x.EndMs - x.StartMs);
+        if (target is null)
+        {
+            StatusText.Text = "Tandai event dulu di momen ini (tombol kode), lalu klik Gambar.";
+            return;
+        }
+        var scene = target.Drawings.FirstOrDefault(s => Math.Abs(s.TimeMs - now) < 200) ?? new Scene { TimeMs = now };
+        await EditSceneAsync(target.Id, scene);
+    }
+
+    private async Task EditSceneAsync(Guid eventId, Scene scene)
+    {
+        if (_video is null || _session.Events.FirstOrDefault(x => x.Id == eventId) is not { } target) return;
+        if (target.VideoId != _video.Id)
+        {
+            StatusText.Text = "Buka dulu video tempat event ini berada.";
+            return;
+        }
+        var ffmpeg = Ffmpeg.Find();
+        if (ffmpeg.Length == 0)
+        {
+            Ui.Error(this, Ffmpeg.Missing);
+            return;
+        }
+        var folder = Ffmpeg.TempFolder();
+        DrawButton.IsEnabled = false;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var png = Path.Combine(folder, "frame.png");
+            await Ffmpeg.Exporter(ffmpeg).GrabFrameAsync(_video.Path, scene.TimeMs, png, CancellationToken.None);
+            var editor = new DrawWindow(DrawingRenderer.Load(png), scene) { Owner = this };
+            if (editor.ShowDialog() != true) return;
+            _session.SetScene(eventId, editor.Result!);
+            Persist();
+            SelectEvent(eventId);
+            SideTabs.SelectedIndex = 1;
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            Ui.Error(this, $"Gambar gagal dibuka: {ex.Message}");
+        }
+        finally
+        {
+            DrawButton.IsEnabled = true;
+            Ffmpeg.TryDelete(folder);
+        }
+    }
+
+    private void OnOpenData(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(App.DataFolder);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(App.DataFolder)
+        {
+            UseShellExecute = true
+        });
     }
 
     private void Mark(Button button, bool on)
@@ -766,6 +876,7 @@ public partial class MainWindow : Window
         if (ctrl && e.Key == Key.Z) { if (_session.Undo()) Persist(); }
         else if (ctrl && e.Key == Key.Y) { if (_session.Redo()) Persist(); }
         else if (Keyboard.Modifiers != ModifierKeys.None) e.Handled = false;
+        else if (e.Key == Key.F2) { if (!e.IsRepeat && DrawButton.IsEnabled) _ = DrawAsync(); }
         else if (e.Key == Key.Space) TogglePlay();
         else if (e.Key == Key.Left) Seek(-5000);
         else if (e.Key == Key.Right) Seek(5000);

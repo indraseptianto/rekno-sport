@@ -32,6 +32,7 @@ public sealed record MatchEvent
     public IReadOnlyList<Guid> PlayerIds { get; init; } = [];
     public PitchPoint? Location { get; init; }
     public PitchPoint? EndLocation { get; init; }
+    public IReadOnlyList<Scene> Drawings { get; init; } = [];
 }
 
 /// <summary>Kickoff satu babak: posisi di video dan jam pertandingan saat itu.</summary>

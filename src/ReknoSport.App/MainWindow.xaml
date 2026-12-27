@@ -27,6 +27,8 @@
             BorderThickness="0,0,0,1" BorderBrush="{StaticResource Line}">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="DrawButton" Content="Gambar" Style="{StaticResource Primary}" Focusable="False"
+                  Click="OnDraw" Margin="0,0,12,0" ToolTip="Bekukan frame ini dan gambar di atasnya (F2)"/>
           <Button Content="Statistik" Click="OnStats" Margin="0,0,6,0"/>
           <Button Content="Playlist" Click="OnPlaylists" Margin="0,0,6,0"/>
           <Button Content="Lineup" Click="OnLineup" Margin="0,0,6,0"/>
@@ -41,6 +43,7 @@
                 <MenuItem Header="Impor XML" Click="OnImportXml"/>
                 <MenuItem Header="Ekspor XML" Click="OnExportXml"/>
                 <MenuItem Header="Ekspor CSV" Click="OnExportCsv"/>
+                <MenuItem Header="Buka folder data" Click="OnOpenData"/>
               </ContextMenu>
             </Button.ContextMenu>
           </Button>
@@ -96,6 +99,8 @@
                        Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,12,0,4"/>
             <local:PitchView x:Name="Pitch"/>
             <Button Content="Hapus lokasi" Click="OnClearPoints" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+            <TextBlock Text="Gambar di event ini" Style="{StaticResource MutedText}" Margin="0,14,0,6"/>
+            <StackPanel x:Name="ScenePanel"/>
             <TextBlock Text="Waktu klip" Style="{StaticResource MutedText}" Margin="0,14,0,6"/>
             <WrapPanel>
               <Button Style="{StaticResource Chip}" Content="Awal -1 s" Click="OnAdjust" Tag="-1000|0"/>

@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ReknoSport.Data;
 using ReknoSport.Domain;
@@ -72,9 +74,97 @@ internal static class SmokeTest
         Capture(new ExportWindow(clips, "Contoh"), folder, "ekspor");
         Capture(new PlayerWindow(clips), folder, "presentasi");
 
+        CheckDrawing(folder);
+
         var saved = new Library(Path.Combine(folder, Directory.GetFiles(folder, "*.db")[0])).LoadEvents(match.Id);
         // Penguasaan Kita berdurasi nol (ditekan di detik 0), jadi tidak disimpan.
         if (saved.Count != 4) throw new InvalidOperationException($"Harusnya 4 event tersimpan, ada {saved.Count}.");
+    }
+
+    /// <summary>Data contoh, editor gambar, dan ekspor beku sungguhan bila FFmpeg tersedia.</summary>
+    private static void CheckDrawing(string folder)
+    {
+        if (Ffmpeg.Find().Length == 0) throw new InvalidOperationException("FFmpeg tidak ada untuk uji gambar.");
+        var library = new Library(Path.Combine(folder, "contoh.db"));
+        var match = Wait(DemoData.CreateAsync(library, Path.Combine(folder, "contoh")));
+        var events = library.LoadEvents(match.Id);
+        var gol = events.Single(e => e.Drawings.Count > 0);
+        var video = library.Videos(match.Id).Single();
+
+        var exporter = Ffmpeg.Exporter(Ffmpeg.Find());
+        var png = Path.Combine(folder, "frame-gol.png");
+        Wait(exporter.GrabFrameAsync(video.Path, gol.Drawings[0].TimeMs, png, default));
+        var frame = DrawingRenderer.Load(png);
+
+        // Semua jenis bentuk dalam satu editor.
+        var every = new Scene
+        {
+            TimeMs = gol.Drawings[0].TimeMs,
+            Shapes = Enum.GetValues<ShapeKind>().Select((kind, i) => new Shape
+            {
+                Kind = kind, Text = "Contoh teks",
+                Points = [new(0.08 + i % 5 * 0.19, 0.12 + i / 5 * 0.45), new(0.2 + i % 5 * 0.19, 0.3 + i / 5 * 0.45),
+                    new(0.1 + i % 5 * 0.19, 0.4 + i / 5 * 0.45)]
+            }).ToList()
+        };
+        Capture(new DrawWindow(frame, every), folder, "gambar");
+
+        var item = PlaylistItem.From(gol, library.Players(match.OurTeamId), library.Periods(match.Id));
+        var stills = Path.Combine(folder, "beku");
+        var clips = Wait(Ffmpeg.PrepareStillsAsync([new ExportClip(item, video.Path)], stills));
+        var output = Wait(exporter.ExportAsync(clips,
+            new ExportOptions { OutputFolder = Path.Combine(folder, "hasil"), ShowCode = false, ShowPlayers = false, ShowMinute = false },
+            null, default)).Single();
+
+        var length = Wait(exporter.DurationAsync(output, default)).TotalMilliseconds;
+        var expected = item.EndMs - item.StartMs + gol.Drawings[0].FreezeMs;
+        if (Math.Abs(length - expected) > 500)
+            throw new InvalidOperationException($"Durasi ekspor {length} ms, harusnya {expected} ms.");
+
+        // Gambar di hasil ekspor harus sama dengan pratinjau (PRD 5.5).
+        var exported = Path.Combine(folder, "ekspor-beku.png");
+        Wait(exporter.GrabFrameAsync(output, gol.Drawings[0].TimeMs - item.StartMs + 1_000, exported, default));
+        var preview = DrawingRenderer.Load(clips[0].Stills.Values.Single());
+        var difference = Difference(preview, DrawingRenderer.Load(exported));
+        Console.WriteLine($"Selisih rata-rata ekspor vs pratinjau: {difference:0.00}");
+        if (difference > 8) throw new InvalidOperationException($"Ekspor berbeda dari pratinjau: {difference:0.00}");
+        File.Copy(exported, Path.Combine(folder, "hasil-ekspor.png"), overwrite: true);
+    }
+
+    /// <summary>Selisih rata-rata per kanal warna pada ukuran pratinjau.</summary>
+    private static double Difference(BitmapSource expected, BitmapSource actual)
+    {
+        byte[] Pixels(BitmapSource image)
+        {
+            var scaled = new TransformedBitmap(image, new ScaleTransform(
+                (double)expected.PixelWidth / image.PixelWidth, (double)expected.PixelHeight / image.PixelHeight));
+            var converted = new FormatConvertedBitmap(scaled, PixelFormats.Bgr32, null, 0);
+            var data = new byte[expected.PixelWidth * expected.PixelHeight * 4];
+            converted.CopyPixels(data, expected.PixelWidth * 4, 0);
+            return data;
+        }
+        var (a, b) = (Pixels(expected), Pixels(actual));
+        long total = 0;
+        for (var i = 0; i < a.Length; i++)
+            if (i % 4 != 3) total += Math.Abs(a[i] - b[i]);
+        return total / (a.Length * 0.75);
+    }
+
+    private static T Wait<T>(Task<T> task)
+    {
+        Wait((Task)task);
+        return task.Result;
+    }
+
+    // Menunggu tanpa memblokir dispatcher.
+    private static void Wait(Task task)
+    {
+        while (!task.IsCompleted)
+        {
+            Pump();
+            Thread.Sleep(20);
+        }
+        task.GetAwaiter().GetResult();
     }
 
     private static void Capture(Window window, string folder, string name, Action? act = null)

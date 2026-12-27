@@ -51,6 +51,28 @@ public partial class LibraryWindow : Window
         if (new MatchDialog(_library, match) { Owner = this }.ShowDialog() == true) Refresh();
     }
 
+    private async void OnDemo(object sender, RoutedEventArgs e)
+    {
+        DemoButton.IsEnabled = false;
+        DemoButton.Content = "Membuat video...";
+        try
+        {
+            await DemoData.CreateAsync(_library, System.IO.Path.Combine(App.DataFolder, "contoh"));
+            SearchBox.Text = "";
+            Refresh();
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            Ui.Error(this, $"Data contoh gagal dibuat: {ex.Message}");
+        }
+        finally
+        {
+            DemoButton.IsEnabled = true;
+            DemoButton.Content = "Isi data contoh";
+        }
+    }
+
     private void OnTeams(object sender, RoutedEventArgs e)
     {
         new TeamsWindow(_library) { Owner = this }.ShowDialog();

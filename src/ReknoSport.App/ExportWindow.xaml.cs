@@ -7,9 +7,6 @@ namespace ReknoSport.App;
 
 public partial class ExportWindow : Window
 {
-    private static string SettingsFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ReknoSport", "ffmpeg.txt");
-
     private readonly IReadOnlyList<ExportClip> _clips;
     private readonly string _name;
 
@@ -22,24 +19,8 @@ public partial class ExportWindow : Window
         HeightBox.ItemsSource = new[] { 720, 1080 };
         HeightBox.SelectedIndex = 0;
         FolderBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Rekno Sport");
-        FfmpegBox.Text = FindFfmpeg();
+        FfmpegBox.Text = Ffmpeg.Find();
         JobList.ItemsSource = ExportQueue.Jobs;
-    }
-
-    private static string FindFfmpeg()
-    {
-        var candidates = new List<string?>
-        {
-            File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile).Trim() : null,
-            Environment.GetEnvironmentVariable("REKNO_FFMPEG"),
-            Path.Combine(AppContext.BaseDirectory, "ffmpeg", "ffmpeg.exe")
-        };
-        candidates.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            // Hanya folder dengan path penuh.
-            .Where(Path.IsPathFullyQualified)
-            .Select(folder => Path.Combine(folder, "ffmpeg.exe")));
-        return candidates.FirstOrDefault(c => c is not null && File.Exists(c)) ?? "";
     }
 
     private void OnPickFfmpeg(object sender, RoutedEventArgs e)
@@ -47,8 +28,7 @@ public partial class ExportWindow : Window
         var dialog = new OpenFileDialog { Filter = "ffmpeg.exe|ffmpeg.exe" };
         if (dialog.ShowDialog(this) != true) return;
         FfmpegBox.Text = dialog.FileName;
-        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-        File.WriteAllText(SettingsFile, dialog.FileName);
+        Ffmpeg.Remember(dialog.FileName);
     }
 
     private void OnPickFolder(object sender, RoutedEventArgs e)
@@ -57,7 +37,7 @@ public partial class ExportWindow : Window
         if (dialog.ShowDialog(this) == true) FolderBox.Text = dialog.FolderName;
     }
 
-    private void OnStart(object sender, RoutedEventArgs e)
+    private async void OnStart(object sender, RoutedEventArgs e)
     {
         if (!File.Exists(FfmpegBox.Text))
         {
@@ -69,8 +49,29 @@ public partial class ExportWindow : Window
             Ui.Error(this, "Pilih folder tujuan.");
             return;
         }
-        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
-        ExportQueue.Add(new ExportJob { Name = _name }, new VideoExporter(FfmpegBox.Text, font), _clips,
+        var exporter = Ffmpeg.Exporter(FfmpegBox.Text);
+        var name = _name;
+        var stills = Ffmpeg.TempFolder();
+        IReadOnlyList<ExportClip> clips = _clips;
+        if (DrawingsBox.IsChecked == true)
+        {
+            StartButton.IsEnabled = false;
+            try
+            {
+                clips = await Ffmpeg.PrepareStillsAsync(_clips, stills);
+            }
+            catch (Exception ex)
+            {
+                Ffmpeg.TryDelete(stills);
+                Ui.Error(this, $"Gambar tidak bisa disiapkan: {ex.Message}");
+                return;
+            }
+            finally
+            {
+                StartButton.IsEnabled = true;
+            }
+        }
+        ExportQueue.Add(new ExportJob { Name = name, TempFolder = stills }, exporter, clips,
             new ExportOptions
             {
                 OutputFolder = FolderBox.Text,

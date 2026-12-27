@@ -5,7 +5,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -19,14 +19,28 @@ jobs:
           $exe = (Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
           "REKNO_FFMPEG=$exe" >> $env:GITHUB_ENV
       - run: dotnet test tests/ReknoSport.Tests --logger "console;verbosity=normal"
-      - run: dotnet build src/ReknoSport.App -c Release
-      - name: Smoke test UI
-        timeout-minutes: 3
+      - name: Publikasi dengan FFmpeg bawaan
         shell: pwsh
         run: |
+          dotnet publish src/ReknoSport.App -c Release -r win-x64 --self-contained -o publish
+          New-Item -ItemType Directory -Force publish\ffmpeg | Out-Null
+          Copy-Item $env:REKNO_FFMPEG publish\ffmpeg\ffmpeg.exe
+          $root = Split-Path (Split-Path $env:REKNO_FFMPEG)
+          Copy-Item "$root\LICENSE*" publish\ffmpeg\
+          @(
+            "FFmpeg build LGPL dari https://github.com/BtbN/FFmpeg-Builds (dipanggil sebagai program terpisah, bisa diganti).",
+            (& $env:REKNO_FFMPEG -hide_banner -version),
+            "Kode sumber: https://github.com/FFmpeg/FFmpeg"
+          ) | Set-Content publish\ffmpeg\SUMBER.txt
+      - name: Smoke test UI
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          # Kosongkan agar FFmpeg bawaan yang dipakai dan teruji.
+          $env:REKNO_FFMPEG = ""
           $out = "$env:RUNNER_TEMP\smoke"
           New-Item -ItemType Directory -Force $out | Out-Null
-          $exe = (Resolve-Path src\ReknoSport.App\bin\Release\net10.0-windows\ReknoSport.exe).Path
+          $exe = (Resolve-Path publish\ReknoSport.exe).Path
           $p = Start-Process $exe -ArgumentList '--smoke', "`"$out`"" -Wait -PassThru
           if (Test-Path "$out\error.txt") { Get-Content "$out\error.txt" }
           if ($p.ExitCode -ne 0) { exit 1 }
@@ -35,8 +49,26 @@ jobs:
             [Convert]::ToBase64String([IO.File]::ReadAllBytes($png.FullName)) -split '(.{4000})' | Where-Object { $_ }
             Write-Output "PNG-END"
           }
+      - name: Buat installer dan paket portabel
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content src\ReknoSport.App\ReknoSport.App.csproj)).Project.PropertyGroup.Version
+          $package = (Get-ChildItem "$env:USERPROFILE\.nuget\packages\velopack" | Sort-Object Name | Select-Object -Last 1).Name
+          dotnet tool install -g vpk --version $package
+          # ID sengaja beda dari folder data (%LOCALAPPDATA%\ReknoSport) agar uninstall tidak menghapus data.
+          vpk pack --packId ReknoSportApp --packVersion $version --packDir publish --mainExe ReknoSport.exe --packTitle "Rekno Sport" --outputDir releases
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force unduhan | Out-Null
+          Copy-Item releases\*Setup.exe unduhan\ReknoSport-Setup.exe
+          Copy-Item releases\*Portable.zip unduhan\ReknoSport-Portable.zip
+          Copy-Item UJI.md unduhan\
+          Get-ChildItem unduhan | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
-        if: success()
+        with:
+          name: rekno-sport-windows
+          path: unduhan
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
         with:
           name: tangkapan-layar
           path: ${{ runner.temp }}\smoke\*.png

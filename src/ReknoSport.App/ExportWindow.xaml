@@ -29,8 +29,9 @@
         <CheckBox x:Name="ShowPlayersBox" Content="Pemain" IsChecked="True" Margin="0,0,10,0"/>
         <CheckBox x:Name="ShowMinuteBox" Content="Menit" IsChecked="True" Margin="0,0,10,0"/>
         <CheckBox x:Name="ShowNoteBox" Content="Catatan"/>
+        <CheckBox x:Name="DrawingsBox" Content="Sertakan gambar" IsChecked="True" Margin="14,0,0,0"/>
       </WrapPanel>
-      <Button Content="Tambah ke antrean" Click="OnStart" IsDefault="True" HorizontalAlignment="Left" Padding="16,4"/>
+      <Button Content="Tambah ke antrean" x:Name="StartButton" Click="OnStart" IsDefault="True" HorizontalAlignment="Left" Padding="16,4"/>
       <TextBlock Text="Antrean" FontWeight="Bold" Margin="0,10,0,4"/>
     </StackPanel>
     <Button DockPanel.Dock="Bottom" Content="Batalkan yang dipilih" Click="OnCancel" HorizontalAlignment="Left"

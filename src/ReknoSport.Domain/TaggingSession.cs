@@ -91,6 +91,19 @@ public sealed class TaggingSession
             : e with { EndLocation = p };
     });
 
+    /// <summary>Tambah gambar, atau ganti yang ID-nya sama. Gambar tanpa bentuk dihapus.</summary>
+    public void SetScene(Guid id, Scene scene) => Update(id, e => e with
+    {
+        Drawings = [.. e.Drawings.Where(s => s.Id != scene.Id)
+            .Concat(scene.Shapes.Count > 0 ? [scene] : [])
+            .OrderBy(s => s.TimeMs)]
+    });
+
+    public void RemoveScene(Guid id, Guid sceneId) =>
+        Update(id, e => e.Drawings.Any(s => s.Id == sceneId)
+            ? e with { Drawings = [.. e.Drawings.Where(s => s.Id != sceneId)] }
+            : e);
+
     public void ClearPoints(Guid id) => Update(id, e => e with { Location = null, EndLocation = null });
 
     /// <summary>

@@ -4,7 +4,11 @@ using ReknoSport.Domain;
 
 namespace ReknoSport.Export;
 
-public sealed record ExportClip(PlaylistItem Item, string VideoPath);
+public sealed record ExportClip(PlaylistItem Item, string VideoPath)
+{
+    /// <summary>Gambar jadi (frame + telestrasi) per ID scene. Scene tanpa gambar di sini dilewati.</summary>
+    public IReadOnlyDictionary<Guid, string> Stills { get; init; } = new Dictionary<Guid, string>();
+}
 
 public sealed record ExportOptions
 {
@@ -40,6 +44,28 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
             if (code == 0) return encoder;
         }
         throw new InvalidOperationException("Tidak ada encoder H.264 yang berfungsi di PC ini.");
+    }
+
+    /// <summary>Ambil satu frame sebagai PNG: frame pertama pada atau setelah waktu tersebut.</summary>
+    public async Task GrabFrameAsync(string video, long ms, string png, CancellationToken token)
+    {
+        var (code, log) = await RunAsync(
+        [
+            "-hide_banner", "-y", "-ss", Seconds(ms), "-i", Path.GetFullPath(video),
+            "-frames:v", "1", "-vf", "scale=iw*sar:ih,setsar=1", Path.GetFullPath(png)
+        ], null, token);
+        if (code != 0 || !File.Exists(png))
+            throw new InvalidOperationException("Frame tidak bisa diambil: " +
+                string.Join('\n', log.TrimEnd().Split('\n').TakeLast(3)));
+    }
+
+    public async Task<TimeSpan> DurationAsync(string video, CancellationToken token)
+    {
+        var (_, log) = await RunAsync(["-hide_banner", "-i", Path.GetFullPath(video)], null, token);
+        var found = System.Text.RegularExpressions.Regex.Match(log, @"Duration: (\d+:\d\d:\d\d\.\d+)");
+        return found.Success
+            ? TimeSpan.Parse(found.Groups[1].Value, CultureInfo.InvariantCulture)
+            : throw new InvalidOperationException("Durasi video tidak terbaca.");
     }
 
     public static string Overlay(PlaylistItem item, ExportOptions options)
@@ -86,7 +112,17 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
                 }
                 File.WriteAllText(Path.Combine(work, $"{i}.txt"), Overlay(clip.Item, options));
                 var part = Path.Combine(work, $"{i:0000}.mp4");
-                await CheckAsync(ClipArguments(clip, i, hasAudio, options.Height, encoder, part), work, token);
+                var segments = Segments.Build(clip.Item.StartMs, clip.Item.EndMs,
+                    clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id)));
+                var pieces = new List<string>();
+                for (var n = 0; n < segments.Count; n++)
+                {
+                    var piece = segments.Count == 1 ? part : Path.Combine(work, $"{i:0000}-{n:00}.mp4");
+                    await CheckAsync(ClipArguments(clip, segments[n], i, hasAudio, options.Height, encoder, piece),
+                        work, token);
+                    pieces.Add(piece);
+                }
+                if (pieces.Count > 1) await ConcatAsync(pieces, $"{i:0000}.txt-list", part, work, token);
                 parts.Add(part);
                 progress?.Report((i + 1, clips.Count));
             }
@@ -99,8 +135,16 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         }
     }
 
+    private Task ConcatAsync(
+        IEnumerable<string> parts, string listName, string output, string work, CancellationToken token)
+    {
+        File.WriteAllLines(Path.Combine(work, listName), parts.Select(p => $"file '{Path.GetFileName(p)}'"));
+        return CheckAsync(
+            ["-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", listName, "-c", "copy", output], work, token);
+    }
+
     private List<string> ClipArguments(
-        ExportClip clip, int index, bool hasAudio, int height, string encoder, string output)
+        ExportClip clip, Segment segment, int index, bool hasAudio, int height, string encoder, string output)
     {
         var width = height * 16 / 9;
         // Teks dan font dibaca dari file di folder kerja, sehingga tidak perlu escaping path Windows.
@@ -115,19 +159,23 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
                       $"fontsize={height / 28}:box=1:boxcolor=black@0.6:boxborderw=8:x=20:y=h-th-24";
         }
 
-        var arguments = new List<string>
+        var length = Seconds(segment.EndMs - segment.StartMs);
+        var still = segment.Scene is null ? null : clip.Stills[segment.Scene.Id];
+        var arguments = new List<string> { "-hide_banner", "-y" };
+        if (still is null)
+            arguments.AddRange(["-ss", Seconds(segment.StartMs), "-t", length, "-i", clip.VideoPath]);
+        else
         {
-            "-hide_banner", "-y",
-            "-ss", Seconds(clip.Item.StartMs), "-t", Seconds(clip.Item.EndMs - clip.Item.StartMs),
-            "-i", clip.VideoPath
-        };
+            arguments.AddRange(["-loop", "1", "-framerate", "30", "-t", length, "-i", still]);
+            hasAudio = false; // frame beku tanpa suara
+        }
         if (!hasAudio) arguments.AddRange(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]);
         arguments.AddRange(
         [
             "-map", "0:v:0", "-map", hasAudio ? "0:a:0" : "1:a:0", "-vf", filter,
             "-c:v", encoder, "-b:v", height >= 1080 ? "8M" : "4M",
             "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "160k",
-            "-shortest", output
+            "-shortest", "-t", length, output
         ]);
         return arguments;
     }
@@ -140,10 +188,8 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         var outputs = new List<string>();
         if (options.Merge)
         {
-            File.WriteAllLines(Path.Combine(work, "list.txt"), parts.Select(p => $"file '{Path.GetFileName(p)}'"));
             var merged = Unique(Path.Combine(options.OutputFolder, SafeName(options.Name) + ".mp4"));
-            await CheckAsync(["-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", merged],
-                work, token);
+            await ConcatAsync(parts, "list.txt", merged, work, token);
             outputs.Add(merged);
         }
 
@@ -178,6 +224,41 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
             result = Path.Combine(Path.GetDirectoryName(path)!,
                 $"{Path.GetFileNameWithoutExtension(path)} ({i}){Path.GetExtension(path)}");
         return result;
+    }
+
+    /// <summary>Video contoh: lapangan hijau dengan titik-titik bergerak, untuk mencoba aplikasi.</summary>
+    public async Task MakeSampleAsync(string output, int seconds, CancellationToken token)
+    {
+        var encoder = Encoder ??= await FindEncoderAsync(token);
+        var inputs = new List<string>
+        {
+            "-hide_banner", "-y",
+            "-f", "lavfi", "-i", $"color=c=0x2e7d4f:s=1280x720:r=25:d={seconds}",
+            "-f", "lavfi", "-i", $"sine=frequency=220:r=48000:d={seconds}"
+        };
+        var filter = new List<string>
+        {
+            "[0:v]drawbox=x=40:y=40:w=1200:h=640:color=white:t=4," +
+            "drawbox=x=638:y=40:w=4:h=640:color=white:t=fill[v0]"
+        };
+        for (var i = 0; i < 11; i++)
+        {
+            var color = i == 10 ? "white" : i % 2 == 0 ? "0x1d4ed8" : "0xdc2626";
+            var size = i == 10 ? 14 : 28;
+            inputs.AddRange(["-f", "lavfi", "-i", $"color=c={color}:s={size}x{size}:r=25:d={seconds}"]);
+            filter.Add(FormattableString.Invariant(
+                $"[v{i}][{i + 2}:v]overlay=x='{120 + i * 95}+90*sin(t*{0.2 + i * 0.03:0.00}+{i})'") +
+                FormattableString.Invariant(
+                $":y='{360 - size / 2}+{80 + i * 18}*cos(t*{0.15 + i * 0.02:0.00}+{i * 2})'[v{i + 1}]"));
+        }
+        inputs.AddRange(
+        [
+            "-filter_complex", string.Join(';', filter),
+            "-map", "[v11]", "-map", "1:a", "-pix_fmt", "yuv420p", "-c:v", encoder, "-b:v", "3M",
+            "-c:a", "aac", "-t", seconds.ToString(CultureInfo.InvariantCulture), Path.GetFullPath(output)
+        ]);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+        await CheckAsync(inputs, Path.GetTempPath(), token);
     }
 
     private static string Seconds(long ms) => (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);

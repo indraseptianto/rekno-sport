@@ -107,4 +107,28 @@ public sealed class IntegrationTests : IDisposable
         Assert.Equal(7, outputs.Count);
         Assert.All(outputs, f => Assert.True(new FileInfo(f).Length > 1_000));
     }
+
+    [Fact]
+    public async Task Ekspor_dengan_frame_beku_menambah_durasi()
+    {
+        var ffmpeg = Environment.GetEnvironmentVariable("REKNO_FFMPEG");
+        if (string.IsNullOrEmpty(ffmpeg)) return;
+        var font = Environment.GetEnvironmentVariable("REKNO_FONT") ?? @"C:\Windows\Fonts\arial.ttf";
+        var exporter = new VideoExporter(ffmpeg, font);
+        exporter.Encoder = Environment.GetEnvironmentVariable("REKNO_ENCODER")
+                           ?? await exporter.FindEncoderAsync(default);
+        var source = Path.Combine(_folder, "contoh.mp4");
+        await exporter.MakeSampleAsync(source, 6, default);
+        var still = Path.Combine(_folder, "still.png");
+        await exporter.GrabFrameAsync(source, 2_000, still, default);
+
+        var scene = new Scene { TimeMs = 2_000, FreezeMs = 2_000 };
+        var item = new PlaylistItem { StartMs = 1_000, EndMs = 4_000, Title = "Gol", Code = "Gol", Drawings = [scene] };
+        var outputs = await exporter.ExportAsync(
+            [new(item, source) { Stills = new Dictionary<Guid, string> { [scene.Id] = still } }],
+            new ExportOptions { OutputFolder = Path.Combine(_folder, "beku") }, null, default);
+
+        var length = await exporter.DurationAsync(Assert.Single(outputs), default);
+        Assert.InRange(length.TotalSeconds, 4.7, 5.4);
+    }
 }

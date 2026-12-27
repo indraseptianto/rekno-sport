@@ -1,0 +1,35 @@
+# Panduan uji Rekno Sport 0.9.0
+
+## Pasang
+
+Jalankan `ReknoSport-Setup.exe`, atau ekstrak `ReknoSport-Portable.zip` lalu buka `Rekno Sport` di dalamnya.
+Installer belum bertanda tangan, jadi Windows SmartScreen akan memperingatkan: **More info → Run anyway**.
+
+## A. Coba cepat dengan data contoh (sekitar 10 menit)
+
+- [ ] Klik **Isi data contoh**, tunggu, lalu buka pertandingannya
+- [ ] Video berputar (`Space`), bisa maju mundur (panah)
+- [ ] Tag beberapa kejadian lewat tombol atau hotkey, coba `Ctrl+Z`
+- [ ] Double-klik event "Gol" di **Daftar event**, buka tab **Detail**: ada satu gambar
+- [ ] Jeda di dalam sebuah event, tekan `F2`, coba semua alat gambar, **Simpan gambar**
+- [ ] Di editor, **Simpan PNG** lalu buka file-nya
+- [ ] **Playlist** → **Tambah hasil filter** → **Presentasi**: video berhenti saat ada gambar
+- [ ] **Ekspor video** dengan "Sertakan gambar", putar hasilnya
+- [ ] **Statistik** → PDF dan XLSX, buka keduanya
+
+Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playlist tidak ikut; buang klipnya lalu tambahkan lagi.
+
+## B. Rekaman pertandingan asli (yang paling penting)
+
+- [ ] **Pertandingan baru** → tambah video babak 1 dan 2
+- [ ] Video bisa diputar (catat format kalau gagal, misalnya MKV)
+- [ ] Lompat ke menit mana pun terasa cepat atau lambat?
+- [ ] Set **Kickoff 1** dan **Kickoff 2**, menit di daftar event benar
+- [ ] Tag satu babak penuh. Ada tombol yang merepotkan?
+- [ ] Gambar di satu momen, lalu ekspor: posisi gambar sama dengan di editor?
+- [ ] Frame di editor sama dengan momen saat tombol Gambar ditekan?
+- [ ] Ekspor playlist panjang: berapa lama, suaranya sinkron?
+
+## Kalau ada masalah
+
+Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder data**).

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ReknoSport.Domain;
 
@@ -43,6 +44,27 @@ public sealed class Library
     }
 
     private LibraryDb Open() => new(_path);
+
+    /// <summary>Satu cadangan per hari; hanya <paramref name="keep"/> terbaru yang disimpan.</summary>
+    public void Backup(string folder, DateOnly day, int keep = 7)
+    {
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, $"library-{day:yyyy-MM-dd}.db");
+        if (!File.Exists(target))
+        {
+            var temporary = target + ".tmp";
+            using (var source = new SqliteConnection($"Data Source={_path};Pooling=False"))
+            using (var copy = new SqliteConnection($"Data Source={temporary};Pooling=False"))
+            {
+                source.Open();
+                copy.Open();
+                source.BackupDatabase(copy);
+            }
+            File.Move(temporary, target);
+        }
+        foreach (var old in Directory.GetFiles(folder, "library-????-??-??.db").OrderDescending().Skip(keep))
+            File.Delete(old);
+    }
 
     private void UpgradeFrom1(LibraryDb db)
     {

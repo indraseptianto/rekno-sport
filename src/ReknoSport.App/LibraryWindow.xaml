@@ -14,6 +14,8 @@
       <TextBox x:Name="SearchBox" TextChanged="OnSearch"/>
     </DockPanel>
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button x:Name="DemoButton" Content="Isi data contoh" Click="OnDemo" Margin="0,0,8,0"
+              ToolTip="Membuat satu pertandingan contoh dengan video, tag, dan gambar"/>
       <Button Content="Ubah data" Click="OnEdit" Margin="0,0,8,0"/>
       <Button Content="Buka pertandingan" Click="OnOpen" IsDefault="True"/>
     </StackPanel>
@@ -44,7 +46,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
       <TextBlock x:Name="EmptyText" Style="{StaticResource MutedText}" HorizontalAlignment="Center"
-                 Text="Belum ada pertandingan. Klik Pertandingan baru untuk mulai."/>
+                 Text="Belum ada pertandingan. Klik Pertandingan baru, atau Isi data contoh untuk mencoba."/>
     </Grid>
   </DockPanel>
 </Window>

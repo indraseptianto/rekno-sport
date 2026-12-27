@@ -9,6 +9,8 @@ public sealed class ExportJob : INotifyPropertyChanged
     private string _status = "Menunggu";
 
     public required string Name { get; init; }
+    /// <summary>Folder gambar beku yang dihapus setelah job selesai.</summary>
+    public string TempFolder { get; init; } = "";
     internal CancellationTokenSource Cancel { get; } = new();
     public string Text => $"{Name}: {_status}";
     public override string ToString() => Text;
@@ -64,6 +66,7 @@ public static class ExportQueue
         finally
         {
             if (entered) Turn.Release();
+            if (job.TempFolder.Length > 0) Ffmpeg.TryDelete(job.TempFolder);
         }
     }
 

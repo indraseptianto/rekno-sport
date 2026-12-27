@@ -13,6 +13,7 @@ public sealed record PlaylistItem
     public string Code { get; init; } = "";
     public string Players { get; init; } = "";
     public int? Minute { get; init; }
+    public IReadOnlyList<Scene> Drawings { get; init; } = [];
 
     public static PlaylistItem From(MatchEvent e, IReadOnlyList<Player> players, IReadOnlyList<Period> periods) => new()
     {
@@ -24,7 +25,8 @@ public sealed record PlaylistItem
         Note = e.Note,
         Code = e.Code,
         Players = string.Join(", ", players.Where(p => e.PlayerIds.Contains(p.Id)).Select(p => $"{p.Number} {p.Name}")),
-        Minute = MatchClock.Minute(periods, e)
+        Minute = MatchClock.Minute(periods, e),
+        Drawings = [.. e.Drawings.Where(s => s.TimeMs >= e.StartMs && s.TimeMs < e.EndMs)]
     };
 }
 

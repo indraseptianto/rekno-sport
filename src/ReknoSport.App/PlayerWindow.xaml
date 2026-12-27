@@ -4,6 +4,7 @@
   <Grid>
     <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True"
                   Stretch="Uniform" MediaOpened="OnMediaOpened" MediaFailed="OnMediaFailed"/>
+    <Image x:Name="Still" Stretch="Uniform" Visibility="Collapsed"/>
     <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="16" Padding="10,6" Background="#99000000">
       <TextBlock x:Name="CaptionText" Foreground="White" FontSize="22"/>
     </Border>

@@ -2,7 +2,11 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** milestone M1 (tagging) dan M2 (analisis), belum untuk dipakai produksi.
+**Status:** 0.9.0: M1 (tagging), M2 (analisis), dan M3 (telestrasi, installer). Belum untuk dipakai produksi.
+
+## Mencoba tanpa build
+
+Buka tab **Actions** di GitHub → build `main` terbaru → unduh **rekno-sport-windows**. Isinya installer, versi portabel, dan [UJI.md](UJI.md) (panduan uji). FFmpeg sudah dibundel.
 
 ## Menjalankan
 
@@ -13,7 +17,9 @@ dotnet test tests/ReknoSport.Tests
 dotnet run --project src/ReknoSport.App
 ```
 
-### FFmpeg (hanya untuk ekspor video)
+### FFmpeg (ekspor video, gambar, dan data contoh)
+
+Paket unduhan sudah menyertakannya. Bila menjalankan dari kode sumber:
 
 Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip` dari [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases), lalu ekstrak. Di layar **Ekspor video**, klik **Pilih...** dan arahkan ke `bin\ffmpeg.exe`.
 
@@ -24,9 +30,10 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
 3. **Tambah video** (bisa beberapa file), lalu tandai **Kickoff babak 1 / 2** di posisi kickoff.
 4. **Lineup** → starter, cadangan, menit masuk dan keluar.
 5. Tag lewat tombol di tab **Kode** (pilih tim dulu) atau hotkey. Lengkapi pemain, label, catatan, dan lokasi lapangan di tab **Detail**.
-6. Review di tab **Timeline** atau **Daftar event** (dengan filter).
-7. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
-8. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh) atau **Ekspor video**.
+6. **Gambar** (atau F2): jeda di momen dalam event, gambar di frame beku. Tampil di presentasi dan ekspor.
+7. Review di tab **Timeline** atau **Daftar event** (dengan filter).
+8. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
+9. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh) atau **Ekspor video**.
 
 XML bergaya Sportscode bisa diekspor dan diimpor untuk video yang sedang dibuka. Logo tim untuk PDF dipilih di **Tim dan pemain**.
 
@@ -51,6 +58,7 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `↓` `↑` | Mundur / maju 1 detik |
 | `,` `.` | Mundur / maju sekitar 1 frame |
 | `[` `]` | Turunkan / naikkan kecepatan (0,25x–4x) |
+| `F2` | Gambar di frame ini |
 | `Enter` | Hentikan semua rekaman kontinu |
 | `Esc` | Batalkan rekaman terakhir |
 | `Backspace` | Hapus tag terakhir |
@@ -61,7 +69,7 @@ Saat mengetik di kolom teks, hotkey nonaktif sampai `Enter` atau `Esc`.
 
 ## Data
 
-Semua data disimpan di `%LOCALAPPDATA%\ReknoSport\library.db` (SQLite). Video tidak disalin; bila dipindah, pakai **Relink video**. Backup otomatis belum ada, jadi salin file itu (saat aplikasi tertutup) untuk cadangan.
+Semua data disimpan di `%LOCALAPPDATA%\ReknoSport\library.db` (SQLite). Video tidak disalin; bila dipindah, pakai **Cari ulang file video**. Cadangan database dibuat sekali sehari di subfolder `cadangan` (7 terbaru). Kesalahan dicatat di `log.txt`.
 
 Database dari versi M1 ditingkatkan otomatis; salinan lamanya disimpan sebagai `library.db.v1.bak`.
 
@@ -91,6 +99,8 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Pemain, label, dan catatan dipasang setelah tag dibuat; yang bisa dipilih sebelum tag hanya tim.
 - Satu database bersama untuk semua pertandingan, bukan satu file per proyek.
 - UI memakai code-behind, belum MVVM.
-- Ekspor memanggil `ffmpeg.exe`, bukan DLL FFmpeg, dan belum menyertakan gambar (telestrasi belum ada).
+- Ekspor memanggil `ffmpeg.exe`, bukan DLL FFmpeg.
+- Gambar hanya pada frame beku, dirender WPF (bukan SkiaSharp). Keyframe, animasi, dan perspektif masuk v1.1.
+- Installer belum ditandatangani dan belum ada pembaruan otomatis.
 - Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
-- Belum ada: telestrasi, proxy, installer (M3 ke atas).
+- Belum ada: proxy video, bahasa Inggris, kalibrasi lapangan.
