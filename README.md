@@ -2,7 +2,7 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** milestone M1 (tagging), belum untuk dipakai produksi.
+**Status:** milestone M1 (tagging) dan M2 (analisis), belum untuk dipakai produksi.
 
 ## Menjalankan
 
@@ -13,6 +13,10 @@ dotnet test tests/ReknoSport.Tests
 dotnet run --project src/ReknoSport.App
 ```
 
+### FFmpeg (hanya untuk ekspor video)
+
+Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip` dari [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds/releases), lalu ekstrak. Di layar **Ekspor video**, klik **Pilih...** dan arahkan ke `bin\ffmpeg.exe`.
+
 ## Alur pakai
 
 1. **Tim dan pemain** → tambah tim, isi pemain atau impor CSV.
@@ -20,7 +24,11 @@ dotnet run --project src/ReknoSport.App
 3. **Tambah video** (bisa beberapa file), lalu tandai **Kickoff babak 1 / 2** di posisi kickoff.
 4. **Lineup** → starter, cadangan, menit masuk dan keluar.
 5. Tag lewat tombol kode atau hotkey. Lengkapi dengan pemain, label, catatan, dan lokasi di diagram lapangan.
-6. Review di daftar event atau timeline, filter, lalu ekspor XML atau CSV.
+6. Review di daftar event atau timeline dan filter.
+7. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
+8. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh) atau **Ekspor video**.
+
+XML bergaya Sportscode bisa diekspor dan diimpor untuk video yang sedang dibuka. Logo tim untuk PDF dipilih di **Tim dan pemain**.
 
 ### Format CSV pemain
 
@@ -55,6 +63,8 @@ Saat mengetik di kolom teks, hotkey nonaktif sampai `Enter` atau `Esc`.
 
 Semua data disimpan di `%LOCALAPPDATA%\ReknoSport\library.db` (SQLite). Video tidak disalin; bila dipindah, pakai **Relink video**. Backup otomatis belum ada, jadi salin file itu (saat aplikasi tertutup) untuk cadangan.
 
+Database dari versi M1 ditingkatkan otomatis; salinan lamanya disimpan sebagai `library.db.v1.bak`.
+
 File `<video>.rekno.json` dari versi awal ditawarkan untuk diimpor saat videonya ditambahkan.
 
 ## Struktur
@@ -64,14 +74,16 @@ File `<video>.rekno.json` dari versi awal ditawarkan untuk diimpor saat videonya
 | `src/ReknoSport.Domain` | Model dan aturan tagging |
 | `src/ReknoSport.Data` | SQLite + EF Core |
 | `src/ReknoSport.Interop` | XML bergaya Sportscode, CSV |
+| `src/ReknoSport.Export` | Ekspor video lewat FFmpeg |
+| `src/ReknoSport.Reports` | Laporan XLSX (ClosedXML) dan PDF (MigraDoc) |
 | `src/ReknoSport.App` | UI WPF |
 | `tests/ReknoSport.Tests` | Tes xUnit |
 
 ## Pengujian
 
-GitHub Actions (`.github/workflows/build.yml`) menjalankan tes, build, dan smoke test UI di Windows pada setiap push. Screenshot tiap layar tersedia sebagai artifact `tangkapan-layar`.
+GitHub Actions (`.github/workflows/build.yml`) menjalankan tes (termasuk ekspor video dengan FFmpeg LGPL), build, dan smoke test UI di Windows pada setiap push. Screenshot tiap layar tersedia sebagai artifact `tangkapan-layar`.
 
-Belum diuji: pemakaian manual, pemutaran video asli, relink dan dialog file, performa pada ribuan event, dan impor XML ke tool lain.
+Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, encoder NVENC/Quick Sync/AMF (runner CI tanpa GPU), tampilan isi PDF, relink dan dialog file, performa pada ribuan event, dan kecocokan XML dengan tool lain.
 
 ## Keterbatasan dibanding PRD
 
@@ -80,4 +92,6 @@ Belum diuji: pemakaian manual, pemutaran video asli, relink dan dialog file, per
 - Satu database bersama untuk semua pertandingan, bukan satu file per proyek.
 - Belum ada migrasi database.
 - UI memakai code-behind, belum MVVM.
-- Belum ada: statistik, matrix, laporan PDF/XLSX, telestrasi, playlist, ekspor video, proxy, installer (M2 ke atas).
+- Ekspor memanggil `ffmpeg.exe`, bukan DLL FFmpeg, dan belum menyertakan gambar (telestrasi belum ada).
+- Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
+- Belum ada: telestrasi, proxy, installer (M3 ke atas).
