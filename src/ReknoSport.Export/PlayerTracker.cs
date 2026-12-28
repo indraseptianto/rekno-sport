@@ -110,25 +110,24 @@ public sealed class PlayerTracker(string ffmpeg)
             var buffer = new byte[Width * Height * 3];
             using var image = new Mat(Height, Width, MatType.CV_8UC3);
             using var gray = new Mat();
-            using var previous = new Mat();
+            using var motion = new CameraMotion();
             var output = process.StandardOutput.BaseStream;
             var index = 0;
             for (; index < frames; index++)
             {
                 if (await output.ReadAtLeastAsync(buffer, buffer.Length, false, token) < buffer.Length) break;
                 System.Runtime.InteropServices.Marshal.Copy(buffer, 0, image.Data, buffer.Length);
-                if (camera is not null) Cv2.CvtColor(image, gray, ColorConversionCodes.BGR2GRAY);
                 if (index == 0)
                 {
                     foreach (var target in targets) target.Tracker.Init(image, target.Box);
                 }
-                else
+                else Parallel.ForEach(targets, target => Step(target, image));
+                if (camera is not null)
                 {
-                    // Kamera dibaca dengan kotak pemain dari frame sebelumnya.
-                    camera?.Add(camera[^1].After(Motion(previous, gray, targets)));
-                    Parallel.ForEach(targets, target => Step(target, image));
+                    Cv2.CvtColor(image, gray, ColorConversionCodes.BGR2GRAY);
+                    var moved = motion.Next(gray, targets);
+                    if (index > 0) camera.Add(moved);
                 }
-                if (camera is not null) gray.CopyTo(previous);
                 progress?.Report((index + 1.0) / frames);
             }
             if (index < 2) throw new InvalidOperationException("Video habis; tidak ada gerakan untuk diikuti.");
@@ -139,36 +138,68 @@ public sealed class PlayerTracker(string ffmpeg)
         }
     }
 
-    // Homografi dari frame sekarang ke frame sebelumnya (koordinat dinormalisasi).
-    private static Homography Motion(Mat previous, Mat current, List<Target> targets)
+    // Gerak kamera dihitung terhadap frame acuan, bukan frame sebelumnya: pemain yang bergerak pelan
+    // menumpuk selisih sehingga terbuang oleh RANSAC, dan kesalahan kecil tidak terakumulasi.
+    private sealed class CameraMotion : IDisposable
     {
-        using var mask = new Mat(Height, Width, MatType.CV_8UC1, Scalar.All(255));
-        foreach (var target in targets) Cv2.Rectangle(mask, target.Box, Scalar.All(0), -1);
-        var corners = Cv2.GoodFeaturesToTrack(previous, 500, 0.01, 8, mask, 3, false, 0.04);
-        if (corners.Length < 12) return Homography.Identity;
+        private readonly Mat _previous = new();
+        private Homography _base = Homography.Identity, _last = Homography.Identity;
+        private Point2f[] _key = [], _points = [];
+        private int _detected;
 
-        using var from = Mat.FromArray(corners);
-        using var to = new Mat();
-        using var status = new Mat();
-        using var error = new Mat();
-        Cv2.CalcOpticalFlowPyrLK(previous, current, from, to, status, error);
-        if (!to.GetArray(out Point2f[] moved) || !status.GetArray(out byte[] found)) return Homography.Identity;
+        /// <summary>Homografi dari frame ini ke frame pertama (koordinat dinormalisasi).</summary>
+        public Homography Next(Mat gray, List<Target> targets)
+        {
+            if (_points.Length > 0) Flow(gray);
+            // Banyak titik hilang (kamera jauh bergeser): ambil acuan baru di frame ini.
+            if (_points.Length < Math.Max(12, _detected * 0.6)) Detect(gray, targets);
+            gray.CopyTo(_previous);
+            return _last;
+        }
 
-        var kept = Enumerable.Range(0, corners.Length).Where(i => found[i] != 0).ToList();
-        if (kept.Count < 12) return Homography.Identity;
-        using var h = Cv2.FindHomography(
-            kept.Select(i => new Point2d(moved[i].X, moved[i].Y)),
-            kept.Select(i => new Point2d(corners[i].X, corners[i].Y)), HomographyMethods.Ransac, 3);
-        if (h.Empty()) return Homography.Identity;
+        private void Flow(Mat gray)
+        {
+            using var from = Mat.FromArray(_points);
+            using var to = new Mat();
+            using var status = new Mat();
+            using var error = new Mat();
+            Cv2.CalcOpticalFlowPyrLK(_previous, gray, from, to, status, error);
+            if (!to.GetArray(out Point2f[] moved) || !status.GetArray(out byte[] found))
+            {
+                _points = [];
+                return;
+            }
+            var kept = Enumerable.Range(0, _points.Length).Where(i => found[i] != 0).ToList();
+            _key = kept.Select(i => _key[i]).ToArray();
+            _points = kept.Select(i => moved[i]).ToArray();
+            if (_points.Length < 12) return;
 
-        double At(int r, int c) => h.At<double>(r, c);
-        // Dari satuan piksel ke 0-1.
-        return new Homography(
-        [
-            At(0, 0), At(0, 1) * Height / Width, At(0, 2) / Width,
-            At(1, 0) * Width / Height, At(1, 1), At(1, 2) / Height,
-            At(2, 0) * Width, At(2, 1) * Height, At(2, 2)
-        ]);
+            using var h = Cv2.FindHomography(
+                _points.Select(p => new Point2d(p.X, p.Y)),
+                _key.Select(p => new Point2d(p.X, p.Y)), HomographyMethods.Ransac, 0.7);
+            if (h.Empty()) return;
+
+            double At(int r, int c) => h.At<double>(r, c);
+            // Dari satuan piksel ke 0-1.
+            _last = _base.After(new Homography(
+            [
+                At(0, 0), At(0, 1) * Height / Width, At(0, 2) / Width,
+                At(1, 0) * Width / Height, At(1, 1), At(1, 2) / Height,
+                At(2, 0) * Width, At(2, 1) * Height, At(2, 2)
+            ]));
+        }
+
+        private void Detect(Mat gray, List<Target> targets)
+        {
+            using var mask = new Mat(Height, Width, MatType.CV_8UC1, Scalar.All(255));
+            foreach (var target in targets) Cv2.Rectangle(mask, target.Box, Scalar.All(0), -1);
+            _points = Cv2.GoodFeaturesToTrack(gray, 500, 0.01, 8, mask, 3, false, 0.04);
+            _key = _points;
+            _detected = _points.Length;
+            _base = _last;
+        }
+
+        public void Dispose() => _previous.Dispose();
     }
 
     private static void Step(Target target, Mat image)
