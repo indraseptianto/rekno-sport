@@ -48,7 +48,7 @@ public partial class DrawWindow : Window
         {
             Canvas.Finish();
             Canvas.Selecting = true;
-            HintText.Text = "Seret cincin untuk memindah pemain, seret garis untuk memindah semuanya. Delete menghapus.";
+            HintText.Text = "Seret cincin atau garis untuk memindah. Delete menghapus.";
         };
         ToolPanel.Children.Add(select);
 

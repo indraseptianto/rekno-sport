@@ -22,7 +22,11 @@ public static class ShapeEditing
             {
                 var first = shape.Kind is ShapeKind.Highlight or ShapeKind.Lens or ShapeKind.Text or ShapeKind.Tag ? 1 : 0;
                 for (var p = first; p < points.Count; p++)
-                    if (Distance(x, y, points[p].X, points[p].Y) <= grab) return new(i, p);
+                {
+                    // Cincin formasi lebih besar dari titik biasa.
+                    var reach = shape.Kind == ShapeKind.Formation ? height * 0.045 : grab;
+                    if (Distance(x, y, points[p].X, points[p].Y) <= reach) return new(i, p);
+                }
             }
             if (Body(shape, points, x, y, grab, height)) return new(i, -1);
         }

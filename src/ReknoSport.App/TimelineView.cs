@@ -161,7 +161,7 @@ public sealed class TimelineView : FrameworkElement
             var bounds = Bounds(e.Code, start, end);
             if (bounds.Right < left || bounds.Left > right) continue;
             dc.DrawRoundedRectangle(_colors.GetValueOrDefault(e.Code, Brushes.Gray), null, bounds, 4, 4);
-            if (bounds.Width > 44)
+            if (bounds.Width > 70)
             {
                 var label = Text($"{e.Code} {(end - start) / 1000.0:0.0}s", 11, Brushes.White);
                 label.MaxTextWidth = bounds.Width - 2 * Grip;

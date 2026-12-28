@@ -122,7 +122,7 @@ internal static class DrawingRenderer
                         StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
                     }, link);
                 }
-                foreach (var point in points) Ring(dc, color, point, area.Height * (0.022 + 0.005 * shape.Size), area);
+                foreach (var point in points) Ring(dc, color, point, area.Height * (0.032 + 0.007 * shape.Size), area);
                 break;
             case ShapeKind.Tag:
                 Tag(dc, color, shape, first, area);
@@ -149,7 +149,7 @@ internal static class DrawingRenderer
         var glow = new RadialGradientBrush(Color.FromArgb(170, color.R, color.G, color.B),
             Color.FromArgb(0, color.R, color.G, color.B));
         dc.DrawEllipse(glow, null, center, radius * 1.7, flat * 2.2);
-        dc.DrawEllipse(Fill(color, 190), null, center, radius, flat);
+        dc.DrawEllipse(Fill(color, 245), null, center, radius, flat);
         dc.DrawEllipse(null, new Pen(Brushes.Black, area.Height * 0.006)
         {
             DashStyle = new DashStyle([3.2, 1.4], 0)
