@@ -75,8 +75,8 @@ internal static class DemoData
                 new Shape { Kind = ShapeKind.Run, Points = [feet[3], new(feet[3].X + 0.12, feet[3].Y - 0.18)] }
             ]
         };
-        var tracks = await new PlayerTracker(path).TrackAsync(file, scene, null, token);
-        session.SetScene(session.LastCreatedId!.Value, scene with { Tracks = tracks });
+        var found = await new PlayerTracker(path).TrackAsync(file, scene, null, token);
+        session.SetScene(session.LastCreatedId!.Value, scene with { Tracks = found.Tracks, Camera = found.Camera });
         library.SaveEvents(match.Id, session.Events);
         return match;
     }

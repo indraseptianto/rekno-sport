@@ -6,6 +6,8 @@ using ReknoSport.Domain;
 
 namespace ReknoSport.Export;
 
+public sealed record TrackResult(IReadOnlyList<Track> Tracks, IReadOnlyList<Homography> Camera);
+
 /// <summary>Melacak pemain yang diberi gambar dengan tracker CSRT (OpenCV). Frame dibaca lewat ffmpeg.</summary>
 public sealed class PlayerTracker(string ffmpeg)
 {
@@ -27,22 +29,42 @@ public sealed class PlayerTracker(string ffmpeg)
         public void Dispose() => Tracker.Dispose();
     }
 
-    public async Task<IReadOnlyList<Track>> TrackAsync(
+    /// <summary>Melacak semua pemain yang diberi gambar, sekaligus membaca gerak kamera.</summary>
+    public async Task<TrackResult> TrackAsync(
         string video, Scene scene, IProgress<double>? progress, CancellationToken token)
     {
+        if (scene.FollowMs <= 0 || !Follow.CanFollow(scene.Shapes)) return new([], []);
         var targets = new List<Target>();
         try
         {
             foreach (var (shape, point) in Follow.Anchors(scene.Shapes))
                 targets.Add(new(shape, point, Follow.Anchor(scene.Shapes[shape], point), Box(scene.Shapes[shape], point)));
-            if (targets.Count == 0 || scene.FollowMs <= 0) return [];
-            await Task.Run(() => RunAsync(video, scene, targets, progress, token), token);
-            return targets.Select(t => new Track(t.Shape, t.Point, t.Positions)).ToList();
+            var camera = new List<Homography> { Homography.Identity };
+            var frames = (int)(scene.FollowMs / Follow.StepMs) + 1;
+            await Task.Run(() => RunAsync(video, scene.TimeMs, frames, targets, camera, progress, token), token);
+            return new(targets.Select(t => new Track(t.Shape, t.Point, t.Positions)).ToList(), camera);
         }
         finally
         {
             foreach (var target in targets) target.Dispose();
         }
+    }
+
+    /// <summary>Koreksi manual: pemain ada di <paramref name="position"/> pada langkah itu; lacak ulang sesudahnya.</summary>
+    public async Task<Track> RetrackAsync(string video, Scene scene, int track, int step, FramePoint position,
+        IProgress<double>? progress, CancellationToken token)
+    {
+        var old = scene.Tracks[track];
+        var shape = scene.Shapes[old.Shape];
+        var drawn = Follow.Anchor(shape, old.Point);
+        var box = Box(shape, old.Point);
+        box.X = Math.Clamp(box.X + (int)((position.X - drawn.X) * Width), 0, Width - box.Width);
+        box.Y = Math.Clamp(box.Y + (int)((position.Y - drawn.Y) * Height), 0, Height - box.Height);
+        using var target = new Target(old.Shape, old.Point, position, box);
+        var frames = (int)(scene.FollowMs / Follow.StepMs) + 1 - step;
+        await Task.Run(() => RunAsync(
+            video, scene.TimeMs + step * Follow.StepMs, frames, [target], null, progress, token), token);
+        return Follow.Splice(old, step, target.Positions);
     }
 
     // Kotak yang membungkus pemain di sekitar titik yang diklik.
@@ -67,17 +89,16 @@ public sealed class PlayerTracker(string ffmpeg)
         return new Rect(left, top, (int)width, (int)height);
     }
 
-    private async Task RunAsync(
-        string video, Scene scene, List<Target> targets, IProgress<double>? progress, CancellationToken token)
+    private async Task RunAsync(string video, long fromMs, int frames, List<Target> targets,
+        List<Homography>? camera, IProgress<double>? progress, CancellationToken token)
     {
-        var frames = (int)(scene.FollowMs / Follow.StepMs) + 1;
         var info = new ProcessStartInfo(ffmpeg)
         {
             RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
         };
         foreach (var argument in new[]
         {
-            "-hide_banner", "-loglevel", "quiet", "-ss", Seconds(scene.TimeMs), "-i", Path.GetFullPath(video),
+            "-hide_banner", "-loglevel", "quiet", "-ss", Seconds(fromMs), "-i", Path.GetFullPath(video),
             "-frames:v", frames.ToString(CultureInfo.InvariantCulture), "-an",
             "-vf", $"fps={1000 / Follow.StepMs},scale={Width}:{Height}", "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"
         })
@@ -88,18 +109,26 @@ public sealed class PlayerTracker(string ffmpeg)
         {
             var buffer = new byte[Width * Height * 3];
             using var image = new Mat(Height, Width, MatType.CV_8UC3);
+            using var gray = new Mat();
+            using var previous = new Mat();
             var output = process.StandardOutput.BaseStream;
             var index = 0;
             for (; index < frames; index++)
             {
                 if (await output.ReadAtLeastAsync(buffer, buffer.Length, false, token) < buffer.Length) break;
                 System.Runtime.InteropServices.Marshal.Copy(buffer, 0, image.Data, buffer.Length);
+                if (camera is not null) Cv2.CvtColor(image, gray, ColorConversionCodes.BGR2GRAY);
                 if (index == 0)
                 {
                     foreach (var target in targets) target.Tracker.Init(image, target.Box);
-                    continue;
                 }
-                Parallel.ForEach(targets, target => Step(target, image));
+                else
+                {
+                    // Kamera dibaca dengan kotak pemain dari frame sebelumnya.
+                    camera?.Add(camera[^1].After(Motion(previous, gray, targets)));
+                    Parallel.ForEach(targets, target => Step(target, image));
+                }
+                if (camera is not null) gray.CopyTo(previous);
                 progress?.Report((index + 1.0) / frames);
             }
             if (index < 2) throw new InvalidOperationException("Video habis; tidak ada gerakan untuk diikuti.");
@@ -108,6 +137,38 @@ public sealed class PlayerTracker(string ffmpeg)
         {
             if (!process.HasExited) process.Kill();
         }
+    }
+
+    // Homografi dari frame sekarang ke frame sebelumnya (koordinat dinormalisasi).
+    private static Homography Motion(Mat previous, Mat current, List<Target> targets)
+    {
+        using var mask = new Mat(Height, Width, MatType.CV_8UC1, Scalar.All(255));
+        foreach (var target in targets) Cv2.Rectangle(mask, target.Box, Scalar.All(0), -1);
+        var corners = Cv2.GoodFeaturesToTrack(previous, 500, 0.01, 8, mask, 3, false, 0.04);
+        if (corners.Length < 12) return Homography.Identity;
+
+        using var from = Mat.FromArray(corners);
+        using var to = new Mat();
+        using var status = new Mat();
+        using var error = new Mat();
+        Cv2.CalcOpticalFlowPyrLK(previous, current, from, to, status, error);
+        if (!to.GetArray(out Point2f[] moved) || !status.GetArray(out byte[] found)) return Homography.Identity;
+
+        var kept = Enumerable.Range(0, corners.Length).Where(i => found[i] != 0).ToList();
+        if (kept.Count < 12) return Homography.Identity;
+        using var h = Cv2.FindHomography(
+            kept.Select(i => new Point2d(moved[i].X, moved[i].Y)),
+            kept.Select(i => new Point2d(corners[i].X, corners[i].Y)), HomographyMethods.Ransac, 3);
+        if (h.Empty()) return Homography.Identity;
+
+        double At(int r, int c) => h.At<double>(r, c);
+        // Dari satuan piksel ke 0-1.
+        return new Homography(
+        [
+            At(0, 0), At(0, 1) * Height / Width, At(0, 2) / Width,
+            At(1, 0) * Width / Height, At(1, 1), At(1, 2) / Height,
+            At(2, 0) * Width, At(2, 1) * Height, At(2, 2)
+        ]);
     }
 
     private static void Step(Target target, Mat image)

@@ -57,12 +57,14 @@ public static class Follow
             var start = t.Positions[0];
             return (t.Shape, t.Point, Start: start, Dx: now.X - start.X, Dy: now.Y - start.Y);
         }).ToList();
-        if (moves.Count == 0) return scene.Shapes;
+        var back = CameraAt(scene, offsetMs)?.Inverse();
+        if (moves.Count == 0 && back is null) return scene.Shapes;
 
         FramePoint Attached(FramePoint p, FramePoint near)
         {
             // Frame dianggap 16:9 supaya jarak mendatar dan tegak sebanding.
             double Distance(FramePoint a) => Math.Sqrt(Math.Pow((a.X - near.X) * 16 / 9, 2) + Math.Pow(a.Y - near.Y, 2));
+            if (moves.Count == 0) return p;
             var best = moves.MinBy(m => Distance(m.Start));
             return Distance(best.Start) <= AttachDistance ? new(p.X + best.Dx, p.Y + best.Dy) : p;
         }
@@ -73,6 +75,8 @@ public static class Follow
             IReadOnlyList<FramePoint> points;
             if (shape.Kind == ShapeKind.Caption) // menempel di layar, bukan di lapangan
                 points = shape.Points;
+            else if (shape.Kind is ShapeKind.Offside or ShapeKind.GroundText) // menempel di lapangan
+                points = shape.Points.Select(p => back?.Map(p) ?? p).ToList();
             else if (EachPoint(shape.Kind))
                 points = shape.Points.Select((p, n) =>
                     own.Where(m => m.Point == n).Select(m => new FramePoint(p.X + m.Dx, p.Y + m.Dy))
@@ -85,6 +89,70 @@ public static class Follow
                 points = shape.Points.Select(p => Attached(p, p)).ToList();
             return shape with { Points = points };
         }).ToList();
+    }
+
+    /// <summary>Ada yang bisa digerakkan: pemain, atau bentuk yang menempel di lapangan.</summary>
+    public static bool CanFollow(IReadOnlyList<Shape> shapes) =>
+        Anchors(shapes).Any() || shapes.Any(s => s.Kind is ShapeKind.Offside or ShapeKind.GroundText);
+
+    private static Homography? CameraAt(Scene scene, long offsetMs) => scene.Camera.Count == 0
+        ? null
+        : scene.Camera[(int)Math.Clamp(Math.Round(offsetMs / (double)StepMs), 0, scene.Camera.Count - 1)];
+
+    /// <summary>Kalibrasi yang digeser mengikuti gerak kamera.</summary>
+    public static PitchCalibration? PitchAt(Scene scene, long offsetMs)
+    {
+        if (scene.Pitch is not { } pitch || CameraAt(scene, offsetMs) is not { } camera) return scene.Pitch;
+        var back = camera.Inverse();
+        var corners = pitch.Corners.Select(p => back.Map(p)).OfType<FramePoint>().ToList();
+        return corners.Count == 4 ? pitch with { Corners = corners } : null;
+    }
+
+    // Kecepatan dihitung pada rentang ±0,5 detik agar angkanya tidak melompat-lompat.
+    private const int SpeedSteps = 12;
+    private const double FastestHuman = 40;
+
+    public static IReadOnlyList<SpeedLabel> Speeds(Scene scene, long offsetMs)
+    {
+        if (!scene.ShowSpeed || scene.Pitch is not { IsValid: true } pitch || scene.Camera.Count == 0) return [];
+        var now = (int)(offsetMs / StepMs);
+        var result = new List<SpeedLabel>();
+        foreach (var track in scene.Tracks)
+        {
+            var last = Math.Min(track.Positions.Count, scene.Camera.Count) - 1;
+            var from = Math.Clamp(now - SpeedSteps, 0, Math.Max(0, last - SpeedSteps));
+            var to = Math.Min(last, Math.Max(now + SpeedSteps, from + SpeedSteps));
+            if (to - from < SpeedSteps) continue;
+            // Posisi dikembalikan ke frame awal supaya gerak kamera tidak ikut terhitung.
+            if (scene.Camera[from].Map(track.Positions[from]) is not { } a ||
+                scene.Camera[to].Map(track.Positions[to]) is not { } b || pitch.Metres(a, b) is not { } metres) continue;
+            var speed = metres / ((to - from) * StepMs / 1000.0) * 3.6;
+            if (speed > FastestHuman) continue;
+            var at = Sample(track, offsetMs);
+            result.Add(new(at with { Y = at.Y + 0.035 }, speed));
+        }
+        return result;
+    }
+
+    // Selisih koreksi disebar ke beberapa langkah sebelumnya agar cincin tidak meloncat.
+    private const int BlendSteps = 12;
+
+    /// <summary>Ganti jalur mulai <paramref name="step"/> dengan hasil pelacakan ulang.</summary>
+    public static Track Splice(Track track, int step, IReadOnlyList<FramePoint> from)
+    {
+        var positions = track.Positions.Take(step).ToList();
+        if (step > 0 && step < track.Positions.Count && from.Count > 0)
+        {
+            var (dx, dy) = (from[0].X - track.Positions[step].X, from[0].Y - track.Positions[step].Y);
+            var first = Math.Max(1, step - BlendSteps);
+            for (var i = first; i < step; i++)
+            {
+                var part = (i - first + 1.0) / (step - first + 1);
+                positions[i] = new(positions[i].X + dx * part, positions[i].Y + dy * part);
+            }
+        }
+        positions.AddRange(from);
+        return track with { Positions = positions };
     }
 
     /// <summary>Jalur yang sudah dilalui tiap pemain sampai saat ini.</summary>

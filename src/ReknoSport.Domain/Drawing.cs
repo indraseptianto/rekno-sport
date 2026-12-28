@@ -1,7 +1,7 @@
 namespace ReknoSport.Domain;
 
 public enum ShapeKind { Arrow, Line, Free, Circle, Highlight, Spotlight, Area, Formation, Lens, Text, Tag, Disc, Beam, Run, BlockArrow, Unit,
-    ZoneSolid, ZoneStripes, Glow, GroundText, Caption }
+    ZoneSolid, ZoneStripes, Glow, GroundText, Caption, Offside, Distance }
 
 /// <summary>Titik pada frame video, dinormalisasi 0-1.</summary>
 public sealed record FramePoint(double X, double Y);
@@ -31,10 +31,16 @@ public sealed record Scene
     public long FollowMs { get; init; }
     /// <summary>Gambar jejak gerak pemain yang diikuti.</summary>
     public bool Trail { get; init; }
+    /// <summary>Kalibrasi lapangan pada frame ini.</summary>
+    public PitchCalibration? Pitch { get; init; }
+    /// <summary>Tampilkan kecepatan pemain yang diikuti (perlu kalibrasi).</summary>
+    public bool ShowSpeed { get; init; }
+    /// <summary>Gerak kamera: tiap langkah memetakan frame saat itu ke frame awal.</summary>
+    public IReadOnlyList<Homography> Camera { get; init; } = [];
     /// <summary>Hasil pelacakan. Indeks mengacu ke Shapes, jadi dikosongkan bila bentuk diubah.</summary>
     public IReadOnlyList<Track> Tracks { get; init; } = [];
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool Follows => FollowMs > 0 && Tracks.Count > 0;
+    public bool Follows => FollowMs > 0 && (Tracks.Count > 0 || Camera.Count > 0);
 }
 
 /// <summary>Potongan pemutaran klip: video biasa, atau frame beku (Scene terisi).</summary>

@@ -37,6 +37,7 @@ public sealed class FollowOverlay : FrameworkElement
         var scale = Math.Min(ActualWidth / _video.Width, ActualHeight / _video.Height);
         var (w, h) = (_video.Width * scale, _video.Height * scale);
         var area = new Rect((ActualWidth - w) / 2, (ActualHeight - h) / 2, w, h);
-        DrawingRenderer.Draw(dc, Follow.At(c.Scene, c.Offset), null, area, Follow.Trails(c.Scene, c.Offset));
+        DrawingRenderer.Draw(dc, Follow.At(c.Scene, c.Offset), null, area, Follow.Trails(c.Scene, c.Offset),
+            pitch: Follow.PitchAt(c.Scene, c.Offset), speeds: Follow.Speeds(c.Scene, c.Offset));
     }
 }

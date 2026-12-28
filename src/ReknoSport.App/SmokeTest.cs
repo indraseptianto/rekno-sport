@@ -143,6 +143,30 @@ internal static class SmokeTest
         DrawingRenderer.SavePng(DrawingRenderer.Compose(frame, zones, behindPlayers: true),
             Path.Combine(folder, "zona.png"));
 
+        // Kalibrasi lapangan: perspektif, garis offside, jarak, dan teks rebah.
+        var pitch = new PitchCalibration(
+            [new(0.55, 0.22), new(0.86, 0.80), new(0.42, 0.80), new(0.30, 0.22)], 40.32, 16.5);
+        if (!pitch.IsValid) throw new InvalidOperationException("Kalibrasi uji tidak sah.");
+        List<Shape> field =
+        [
+            new() { Kind = ShapeKind.Disc, Color = "#FFFFFF", Points = [new(0.50, 0.45), new(0.55, 0.45)] },
+            new() { Kind = ShapeKind.Offside, Color = "#FFC53D", Points = [new(0.50, 0.45)] },
+            new() { Kind = ShapeKind.Distance, Color = "#FFFFFF", Points = [new(0.50, 0.45), new(0.66, 0.68)] },
+            new() { Kind = ShapeKind.GroundText, Color = "#FFFFFF", Text = "Jarak antar lini",
+                Points = [new(0.46, 0.74), new(0.74, 0.74)] }
+        ];
+        DrawingRenderer.SavePng(DrawingRenderer.Compose(frame, field, false, 1, pitch),
+            Path.Combine(folder, "lapangan.png"));
+        Capture(new DrawWindow(frame, new Scene { Shapes = field, Pitch = pitch }), folder, "kalibrasi");
+
+        // Jendela koreksi pelacakan, setelah frame-nya siap.
+        var correct = new CorrectWindow(Ffmpeg.Find(), video.Path, gol.Drawings[0]);
+        Capture(correct, folder, "koreksi", () =>
+        {
+            Wait(correct.Ready);
+            correct.ShowStep(40);
+        });
+
         // Timeline dengan strip gambar, klip terpilih, dan zoom.
         var editing = new MainWindow(library, match);
         Capture(editing, folder, "timeline", () =>

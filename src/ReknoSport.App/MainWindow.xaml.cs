@@ -362,6 +362,17 @@ public partial class MainWindow : Window
             DockPanel.SetDock(edit, Dock.Right);
             row.Children.Add(remove);
             row.Children.Add(edit);
+            if (scene.Follows && scene.Tracks.Count > 0)
+            {
+                var correct = new Button
+                {
+                    Content = "Koreksi", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 0),
+                    ToolTip = "Betulkan cincin yang lepas dari pemain"
+                };
+                correct.Click += (_, _) => CorrectTracking(eventId, current);
+                DockPanel.SetDock(correct, Dock.Right);
+                row.Children.Add(correct);
+            }
             row.Children.Add(new TextBlock
             {
                 Text = $"{Format(scene.TimeMs)}, berhenti {scene.FreezeMs / 1000} dtk" +
@@ -445,6 +456,24 @@ public partial class MainWindow : Window
         }
     }
 
+    private void CorrectTracking(Guid eventId, Scene scene)
+    {
+        if (_video is null || _session.Events.FirstOrDefault(x => x.Id == eventId)?.VideoId != _video.Id) return;
+        var ffmpeg = Ffmpeg.Find();
+        if (ffmpeg.Length == 0)
+        {
+            Ui.Error(this, Ffmpeg.Missing);
+            return;
+        }
+        PauseVideo();
+        var window = new CorrectWindow(ffmpeg, _video.Path, scene) { Owner = this };
+        if (window.ShowDialog() != true) return;
+        _session.SetScene(eventId, window.Result!);
+        Persist();
+        SelectEvent(eventId);
+        SideTabs.SelectedIndex = 1;
+    }
+
     // Menggambar tanpa menandai dulu: dibuatkan event berkode "Gambar".
     private Guid NewDrawingEvent(Scene scene)
     {
@@ -457,8 +486,8 @@ public partial class MainWindow : Window
     /// <summary>Melacak pemain yang diberi gambar, lalu menyimpan jalurnya di scene.</summary>
     private async Task TrackAsync(string ffmpeg, string video, Guid eventId, Scene scene)
     {
-        if (scene.FollowMs <= 0 || scene.Shapes.Count == 0) return;
-        if (!Follow.Anchors(scene.Shapes).Any())
+        if (scene.FollowMs <= 0 || scene.Shapes.Count == 0 || scene.Follows) return;
+        if (!Follow.CanFollow(scene.Shapes))
         {
             StatusText.Text = "Gambar tersimpan. Supaya bisa mengikuti, pakai Cakram, Cincin, Formasi, atau Zona pemain.";
             return;
@@ -469,12 +498,12 @@ public partial class MainWindow : Window
         try
         {
             var progress = new Progress<double>(p => StatusText.Text = $"Melacak pemain… {p:P0}");
-            var tracks = await new PlayerTracker(ffmpeg).TrackAsync(video, scene, progress, cancel.Token);
+            var found = await new PlayerTracker(ffmpeg).TrackAsync(video, scene, progress, cancel.Token);
             // Gambar bisa sudah dihapus atau diubah selama pelacakan.
             var current = _session.Events.FirstOrDefault(x => x.Id == eventId)?.Drawings
                 .FirstOrDefault(s => s.Id == scene.Id);
             if (!ReferenceEquals(current, scene)) return;
-            _session.SetScene(eventId, scene with { Tracks = tracks });
+            _session.SetScene(eventId, scene with { Tracks = found.Tracks, Camera = found.Camera });
             Persist();
             StatusText.Text = "Pelacakan selesai. Putar dari momen gambar untuk melihat hasilnya.";
             SeekTo(scene.TimeMs);

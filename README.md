@@ -31,7 +31,9 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
 4. **Lineup** → starter, cadangan, menit masuk dan keluar.
 5. Tag lewat tombol di tab **Kode** (pilih tim dulu) atau hotkey. Lengkapi pemain, label, catatan, dan lokasi lapangan di tab **Detail**.
 6. **Gambar** (atau F2): jeda di momen dalam event, gambar di frame beku. Tampil di presentasi dan ekspor. Bentuk bisa diseret dengan **Pilih & seret**. Tidak perlu menandai event dulu.
-   - Efek: Cakram, Cincin, Sorot cahaya, Spotlight, Label nama, Lensa, Formasi, Zona pemain, Panah tebal, Lari, Panah, Garis, Coret, Lingkaran, Area, Teks, Zona warna, Zona arsir, Sorot kaki, Teks lapangan, Keterangan.
+   - Efek: Cakram, Cincin, Sorot cahaya, Spotlight, Label nama, Lensa, Formasi, Zona pemain, Panah tebal, Lari, Panah, Garis, Coret, Lingkaran, Area, Teks, Zona warna, Zona arsir, Sorot kaki, Teks lapangan, Keterangan, Garis offside, Jarak.
+   - **Kalibrasi**: klik 4 sudut kotak penalti (atau kotak gawang, setengah lapangan). Cincin, cakram, dan teks lapangan mengikuti perspektif; garis offside, jarak (m), dan kecepatan pemain (km/j) bisa ditampilkan.
+   - **Koreksi**: bila cincin lepas dari pemain, seret ke pemain yang benar; pelacakan dilanjutkan dari situ.
    - **Di belakang pemain**: grafis lapangan tampil di bawah pemain (dikenali dari warna rumput). **Animasi masuk**: gambar muncul bertahap di presentasi dan ekspor.
    - **Lalu ikuti pemain**: setelah frame beku, video jalan lagi dan Cincin pemain, Formasi, Area, Spotlight, serta Lensa bergerak bersama pemain (tracker CSRT dari OpenCV). Label dan panah di dekatnya ikut. **Jejak gerak** menggambar jalur yang dilalui.
 7. Review di tab **Timeline** atau **Daftar event** (dengan filter).
@@ -103,7 +105,8 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Satu database bersama untuk semua pertandingan, bukan satu file per proyek.
 - UI memakai code-behind, belum MVVM.
 - Ekspor memanggil `ffmpeg.exe`, bukan DLL FFmpeg.
-- Pelacakan pemain mengikuti titik yang diklik, bukan deteksi pemain otomatis. Bisa lepas saat pemain tertutup, kamera berpindah (replay, zoom cepat), atau pemain sangat kecil; belum bisa dikoreksi per frame. Lensa hanya tampil di frame beku.
+- Pelacakan pemain mengikuti titik yang diklik, bukan deteksi pemain otomatis. Bisa lepas saat pemain tertutup, kamera berpindah (replay, zoom cepat), atau pemain sangat kecil; bisa dikoreksi manual lewat **Koreksi**. Lensa hanya tampil di frame beku.
+- Kalibrasi berlaku untuk satu frame; saat video berjalan, kalibrasi digeser mengikuti gerak kamera yang dibaca dari gambar, sehingga bisa melenceng pada pan panjang atau zoom cepat. Jarak dan kecepatan adalah perkiraan, belum diuji terhadap data acuan.
 - "Di belakang pemain" hanya bekerja di lapangan hijau dan di sekitar pemain yang diberi efek; pemain berbaju hijau tidak terpisah. Saat cincin mengikuti pemain, efek ini berlaku di hasil ekspor, belum di pemutaran dalam aplikasi.
 - Gambar dirender WPF (bukan SkiaSharp). Keyframe manual dan perspektif lapangan belum ada.
 - Installer belum ditandatangani dan belum ada pembaruan otomatis.

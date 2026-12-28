@@ -21,7 +21,8 @@ public static class ShapeEditing
             if (shape.Kind != ShapeKind.Free)
             {
                 var first = shape.Kind is ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam or ShapeKind.Glow
-                    or ShapeKind.Lens or ShapeKind.Caption or ShapeKind.Text or ShapeKind.Tag ? 1 : 0;
+                    or ShapeKind.Lens or ShapeKind.Caption or ShapeKind.Offside
+                    or ShapeKind.Text or ShapeKind.Tag ? 1 : 0;
                 for (var p = first; p < points.Count; p++)
                 {
                     // Cincin formasi lebih besar dari titik biasa.
@@ -74,6 +75,8 @@ public static class ShapeEditing
             case ShapeKind.Caption:
                 var half = Math.Max(1, shape.Text.Length) * height * (0.018 + 0.004 * shape.Size) * 0.3 + grab;
                 return Math.Abs(x - p[0].X) <= half && Math.Abs(y - p[0].Y) <= height * 0.035;
+            case ShapeKind.Offside:
+                return Distance(x, y, p[0].X, p[0].Y) <= height * 0.045;
             case ShapeKind.GroundText:
                 return NearPath(x, y, p, height * 0.045, closed: false);
             case ShapeKind.Area or ShapeKind.Unit or ShapeKind.ZoneSolid or ShapeKind.ZoneStripes when p.Count > 2:

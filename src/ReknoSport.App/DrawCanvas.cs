@@ -27,6 +27,92 @@ public sealed class DrawCanvas : FrameworkElement
     public string Label { get; set; } = "";
     public bool BehindPlayers { get; set; }
 
+    public PitchCalibration? Pitch { get; set; }
+    /// <summary>Mode kalibrasi: klik empat sudut.</summary>
+    public bool Calibrating { get; set; }
+    public (double Width, double Depth) Reference { get; set; } =
+        (PitchCalibration.References[0].Width, PitchCalibration.References[0].Depth);
+    private readonly List<FramePoint> _corners = [];
+    /// <summary>Petunjuk untuk pengguna selama kalibrasi.</summary>
+    public event Action<string>? Message;
+
+    public static readonly string[] CornerNames =
+    [
+        "1/4: sudut di garis gawang, sisi JAUH dari kamera",
+        "2/4: sudut di garis gawang, sisi DEKAT kamera",
+        "3/4: sudut di garis depan kotak, sisi DEKAT",
+        "4/4: sudut di garis depan kotak, sisi JAUH"
+    ];
+
+    public void StartCalibration()
+    {
+        Finish();
+        Calibrating = true;
+        _corners.Clear();
+        Message?.Invoke(CornerNames[0]);
+        InvalidateVisual();
+    }
+
+    public void StopCalibration()
+    {
+        Calibrating = false;
+        _corners.Clear();
+        InvalidateVisual();
+    }
+
+    private void AddCorner(FramePoint point)
+    {
+        if (_corners.Count == 4) _corners.Clear();
+        _corners.Add(point);
+        if (_corners.Count < 4)
+        {
+            Message?.Invoke(CornerNames[_corners.Count]);
+        }
+        else
+        {
+            var pitch = new PitchCalibration([.. _corners], Reference.Width, Reference.Depth);
+            if (pitch.IsValid)
+            {
+                Pitch = pitch;
+                Message?.Invoke("Kalibrasi jadi. Garis biru harus pas dengan garis lapangan; bila meleset, klik ulang dari sudut 1.");
+            }
+            else
+            {
+                _corners.Clear();
+                Message?.Invoke("Urutan sudut tidak membentuk kotak. Ulangi. " + CornerNames[0]);
+            }
+        }
+        InvalidateVisual();
+    }
+
+    // Kotak acuan dan garis bantu, hanya di editor.
+    private void DrawGrid(DrawingContext dc, Rect area)
+    {
+        Point Screen(FramePoint p) => new(area.X + p.X * area.Width, area.Y + p.Y * area.Height);
+        var pen = new Pen(new SolidColorBrush(System.Windows.Media.Color.FromRgb(56, 189, 248)), 2);
+        if (Pitch is { IsValid: true } pitch)
+        {
+            void Line(double x0, double y0, double x1, double y1)
+            {
+                if (pitch.ToImage(new(x0, y0)) is { } a && pitch.ToImage(new(x1, y1)) is { } b)
+                    dc.DrawLine(pen, Screen(a), Screen(b));
+            }
+            for (var i = 0; i <= 2; i++)
+            {
+                Line(pitch.Depth * i / 2, 0, pitch.Depth * i / 2, pitch.Width);
+                Line(0, pitch.Width * i / 2, pitch.Depth, pitch.Width * i / 2);
+            }
+        }
+        for (var i = 0; i < _corners.Count; i++)
+        {
+            var at = Screen(_corners[i]);
+            dc.DrawEllipse(Brushes.White, pen, at, 9, 9);
+            dc.DrawText(new FormattedText($"{i + 1}", System.Globalization.CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, Brushes.Black, 1.0),
+                new Point(at.X - 3.5, at.Y - 8));
+        }
+    }
+
     public IReadOnlyList<Shape> Shapes => _shapes;
 
     public void Load(IEnumerable<Shape> shapes)
@@ -113,7 +199,10 @@ public sealed class DrawCanvas : FrameworkElement
         if (Frame is null || Area.IsEmpty) return;
         var area = Area;
         DrawingRenderer.Draw(dc, _draft is null ? _shapes : [.. _shapes, _draft], Frame, area,
-            key: BehindPlayers ? Frame : null);
+            key: BehindPlayers ? Frame : null, pitch: Pitch);
+        dc.PushClip(new RectangleGeometry(area));
+        if (Calibrating) DrawGrid(dc, area);
+        dc.Pop();
         if (!Selecting || _selected < 0 || _selected >= _shapes.Count) return;
 
         // Pegangan hanya tampil di editor, tidak ikut diekspor.
@@ -143,6 +232,16 @@ public sealed class DrawCanvas : FrameworkElement
     {
         if (Frame is null) return;
         var point = At(e);
+        if (Calibrating)
+        {
+            AddCorner(point);
+            return;
+        }
+        if (Tool is ShapeKind.Offside or ShapeKind.Distance && !Selecting && Pitch is null)
+        {
+            Message?.Invoke("Kalibrasi lapangan dulu.");
+            return;
+        }
         if (Selecting)
         {
             _drag = ShapeEditing.Hit(_shapes, point, Frame.PixelWidth, Frame.PixelHeight);
@@ -152,6 +251,10 @@ public sealed class DrawCanvas : FrameworkElement
                 (_dragOriginal, _dragFrom, _dragged) = (_shapes[hit.Shape], point, false);
                 CaptureMouse();
             }
+        }
+        else if (Tool == ShapeKind.Offside)
+        {
+            Add(New(point) with { Points = [point] });
         }
         else if (Tool is ShapeKind.Text or ShapeKind.Tag or ShapeKind.Caption)
         {
@@ -192,7 +295,7 @@ public sealed class DrawCanvas : FrameworkElement
             return;
         }
         Cursor = Cursors.Cross;
-        if (_draft is null) return;
+        if (Calibrating || _draft is null) return;
         var point = At(e);
         _draft = _draft.Kind == ShapeKind.Free
             ? _draft with { Points = [.. _draft.Points, point] }

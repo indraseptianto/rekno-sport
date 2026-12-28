@@ -81,7 +81,20 @@ public class FollowTests
                     Points = players.Select(p => VideoExporter.SampleFeet(p, 8)).ToList()
                 }]
             };
-            var tracks = await new PlayerTracker(ffmpeg).TrackAsync(video, scene, null, default);
+            var tracker = new PlayerTracker(ffmpeg);
+            var result = await tracker.TrackAsync(video, scene, null, default);
+            var tracks = result.Tracks;
+            // Kamera video contoh diam.
+            var still = result.Camera[^1].Map(new(0.5, 0.5))!;
+            Assert.True(Math.Abs(still.X - 0.5) < 0.005 && Math.Abs(still.Y - 0.5) < 0.005, $"Kamera: {still}");
+
+            // Koreksi manual di detik ke-2: jalur sesudahnya dilacak ulang dari posisi yang diberikan.
+            var fixedTrack = await tracker.RetrackAsync(video, scene with { Tracks = tracks }, 0, 50,
+                VideoExporter.SampleFeet(players[0], 10), null, default);
+            Assert.Equal(tracks[0].Positions.Count, fixedTrack.Positions.Count);
+            var end = VideoExporter.SampleFeet(players[0], 13);
+            Assert.True(Math.Abs(fixedTrack.Positions[^1].X - end.X) < 0.02 &&
+                        Math.Abs(fixedTrack.Positions[^1].Y - end.Y) < 0.03, $"Setelah koreksi: {fixedTrack.Positions[^1]}");
             Assert.Equal(4, tracks.Count);
             for (var i = 0; i < players.Length; i++)
             {
@@ -164,5 +177,95 @@ public class ZoneTests
         var moved = Follow.At(scene, Follow.StepMs);
         Assert.Equal(0.3, moved[0].Points[0].X, 6);
         Assert.Equal(new FramePoint(0.2, 0.5), moved[1].Points[0]);
+    }
+}
+
+public class PitchTests
+{
+    private static readonly PitchCalibration Box = new(
+        [new(0.55, 0.2), new(0.85, 0.8), new(0.35, 0.8), new(0.30, 0.2)], 40.32, 16.5);
+
+    [Fact]
+    public void Sudut_kalibrasi_jatuh_tepat_di_meternya()
+    {
+        Assert.True(Box.IsValid);
+        var corner = Box.ToWorld(Box.Corners[2])!;
+        Assert.Equal(16.5, corner.X, 6);
+        Assert.Equal(40.32, corner.Y, 6);
+        Assert.Equal(40.32, Box.Metres(Box.Corners[0], Box.Corners[1])!.Value, 6);
+        var back = Box.ToImage(Box.ToWorld(new(0.5, 0.5))!)!;
+        Assert.Equal(0.5, back.X, 6);
+        Assert.Equal(48, Box.Circle(new(0.5, 0.5), 0.03)!.Count);
+        // Garis offside sejajar garis gawang: kedalaman semua titiknya sama.
+        var depth = Box.ToWorld(new(0.5, 0.5))!.X;
+        Assert.All(Box.OffsideLine(new(0.5, 0.5)), p => Assert.Equal(depth, Box.ToWorld(p)!.X, 4));
+        Assert.False(new PitchCalibration([new(0, 0), new(1, 1), new(1, 0), new(0, 1)], 40, 16).IsValid);
+    }
+
+    [Fact]
+    public void Gerak_kamera_menggeser_lapangan_tapi_tidak_dihitung_sebagai_lari()
+    {
+        // Kamera bergeser; pemain diam di lapangan, jadi di layar ikut bergeser.
+        var camera = Enumerable.Range(0, 51).Select(i => new Homography([1, 0, i * 0.002, 0, 1, 0, 0, 0, 1])).ToList();
+        var scene = new Scene
+        {
+            FollowMs = 2_000, ShowSpeed = true, Pitch = Box, Camera = camera,
+            Shapes =
+            [
+                new Shape { Kind = ShapeKind.Disc, Points = [new(0.5, 0.5), new(0.55, 0.5)] },
+                new Shape { Kind = ShapeKind.Offside, Points = [new(0.6, 0.6)] }
+            ],
+            Tracks = [new Track(0, 0, Enumerable.Range(0, 51).Select(i => new FramePoint(0.5 - i * 0.002, 0.5)).ToList())]
+        };
+        Assert.Equal(0, Assert.Single(Follow.Speeds(scene, 1_000)).KilometresPerHour, 3);
+        Assert.Equal(0.5, Follow.At(scene, 2_000)[1].Points[0].X, 6);
+        Assert.Equal(Box.Corners[0].X - 0.1, Follow.PitchAt(scene, 2_000)!.Corners[0].X, 6);
+        // Tanpa gerak kamera, geseran yang sama terbaca sebagai lari.
+        var steady = scene with { Camera = Enumerable.Repeat(Homography.Identity, 51).ToList() };
+        Assert.True(Assert.Single(Follow.Speeds(steady, 1_000)).KilometresPerHour > 3);
+    }
+
+    [Fact]
+    public void Koreksi_menyambung_jalur_tanpa_loncatan()
+    {
+        var old = new Track(0, 0, Enumerable.Repeat(new FramePoint(0.2, 0.5), 30).ToList());
+        var spliced = Follow.Splice(old, 20, Enumerable.Repeat(new FramePoint(0.33, 0.5), 10).ToList());
+        Assert.Equal(30, spliced.Positions.Count);
+        Assert.Equal(0.2, spliced.Positions[0].X, 6);
+        Assert.Equal(0.33, spliced.Positions[29].X, 6);
+        Assert.InRange(spliced.Positions[19].X - spliced.Positions[18].X, 0, 0.02);
+    }
+
+    [Fact]
+    public async Task Tracker_membaca_kamera_yang_bergeser()
+    {
+        var ffmpeg = Environment.GetEnvironmentVariable("REKNO_FFMPEG");
+        if (string.IsNullOrEmpty(ffmpeg)) return;
+        var folder = Directory.CreateTempSubdirectory("rekno-kamera").FullName;
+        try
+        {
+            // Tekstur acak yang dipotong dengan jendela yang bergeser 40 piksel per detik.
+            var video = Path.Combine(folder, "geser.mkv");
+            using (var make = System.Diagnostics.Process.Start(ffmpeg,
+            [
+                "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                "color=c=gray:s=1600x720:r=25:d=4,noise=alls=90:allf=u,gblur=sigma=2",
+                "-vf", "crop=1280:720:x='t*40':y=0", "-c:v", "ffv1", video
+            ])) await make.WaitForExitAsync();
+            var scene = new Scene
+            {
+                TimeMs = 0, FollowMs = 3_000,
+                Shapes = [new Shape { Kind = ShapeKind.Offside, Points = [new(0.5, 0.5)] }]
+            };
+            var result = await new PlayerTracker(ffmpeg).TrackAsync(video, scene, null, default);
+            // 120 piksel dari 1280 setelah 3 detik.
+            var moved = result.Camera[^1].Map(new(0.5, 0.5))!;
+            Assert.InRange(moved.X - 0.5, 0.08, 0.108);
+            Assert.InRange(moved.Y - 0.5, -0.01, 0.01);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }

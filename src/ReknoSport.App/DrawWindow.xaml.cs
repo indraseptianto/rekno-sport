@@ -118,6 +118,7 @@ public partial class DrawWindow : Window
             }
             ToolPanel.Children.Add(panel);
         }
+        AddPitchTools(buttons, scene.Pitch);
         PickColor(White);
         // Gambar yang sudah ada langsung bisa diseret; yang baru mulai dari cakram pemain.
         if (scene.Shapes.Count > 0) select.IsChecked = true;
@@ -136,8 +137,87 @@ public partial class DrawWindow : Window
             ? 2
             : Array.IndexOf(FollowSeconds, FollowSeconds.OrderBy(s => Math.Abs(s * 1000 - scene.FollowMs)).First());
         TrailBox.IsChecked = scene.Trail;
+        SpeedBox.IsChecked = scene.ShowSpeed;
         BehindBox.IsChecked = fresh || scene.BehindPlayers;
         AnimateBox.IsChecked = fresh || scene.Animate;
+    }
+
+    private void AddPitchTools(Dictionary<ShapeKind, RadioButton> buttons, PitchCalibration? current)
+    {
+        Canvas.Pitch = current;
+        Canvas.Message += message => HintText.Text = message;
+        SpeedBox.IsEnabled = current is not null;
+
+        ToolPanel.Children.Add(new TextBlock
+        {
+            Text = "Lapangan", Style = (Style)FindResource("MutedText"), Margin = new Thickness(2, 10, 0, 4)
+        });
+        var reference = new ComboBox
+        {
+            Width = 228, Margin = new Thickness(0, 0, 0, 4),
+            ItemsSource = PitchCalibration.References.Select(r => r.Name).ToList()
+        };
+        var found = PitchCalibration.References.ToList().FindIndex(r => r.Width == current?.Width);
+        reference.SelectedIndex = Math.Max(0, found);
+        void UseReference()
+        {
+            var chosen = PitchCalibration.References[Math.Max(0, reference.SelectedIndex)];
+            Canvas.Reference = (chosen.Width, chosen.Depth);
+        }
+        UseReference();
+        reference.SelectionChanged += (_, _) =>
+        {
+            UseReference();
+            if (Canvas.Calibrating) Canvas.StartCalibration();
+        };
+        ToolPanel.Children.Add(reference);
+
+        var panel = new WrapPanel();
+        var calibrate = Tool("Kalibrasi");
+        calibrate.Checked += (_, _) =>
+        {
+            Canvas.Selecting = false;
+            Canvas.Deselect();
+            Canvas.StartCalibration();
+        };
+        calibrate.Unchecked += (_, _) =>
+        {
+            Canvas.StopCalibration();
+            SpeedBox.IsEnabled = Canvas.Pitch is not null;
+        };
+        panel.Children.Add(calibrate);
+
+        var clear = new Button { Content = "Hapus kalibrasi", Width = 112, Margin = new Thickness(0, 0, 4, 4) };
+        clear.Click += (_, _) =>
+        {
+            Canvas.Pitch = null;
+            SpeedBox.IsEnabled = false;
+            SpeedBox.IsChecked = false;
+            if (Canvas.Calibrating) Canvas.StartCalibration();
+            else Canvas.InvalidateVisual();
+        };
+        panel.Children.Add(clear);
+
+        foreach (var (kind, name, color, hint) in new[]
+        {
+            (ShapeKind.Offside, "Garis offside", Yellow, "Klik di kaki pemain belakang (perlu kalibrasi)."),
+            (ShapeKind.Distance, "Jarak", White, "Seret dari satu pemain ke pemain lain (perlu kalibrasi).")
+        })
+        {
+            var button = Tool(name);
+            button.Checked += (_, _) =>
+            {
+                Canvas.Finish();
+                Canvas.Selecting = false;
+                Canvas.Deselect();
+                Canvas.Tool = kind;
+                PickColor(color);
+                HintText.Text = Canvas.Pitch is null ? "Kalibrasi lapangan dulu." : hint;
+            };
+            buttons[kind] = button;
+            panel.Children.Add(button);
+        }
+        ToolPanel.Children.Add(panel);
     }
 
     private RadioButton Tool(string name) => new()
@@ -178,7 +258,8 @@ public partial class DrawWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            DrawingRenderer.SavePng(DrawingRenderer.Compose(Canvas.Frame!, Canvas.Shapes, Canvas.BehindPlayers), dialog.FileName);
+            DrawingRenderer.SavePng(DrawingRenderer.Compose(
+                Canvas.Frame!, Canvas.Shapes, Canvas.BehindPlayers, 1, Canvas.Pitch), dialog.FileName);
         }
         catch (Exception ex)
         {
@@ -193,8 +274,13 @@ public partial class DrawWindow : Window
         {
             Shapes = [.. Canvas.Shapes], FreezeMs = (int)FreezeBox.SelectedItem * 1000L,
             FollowMs = FollowSeconds[Math.Max(0, FollowBox.SelectedIndex)] * 1000L, Trail = TrailBox.IsChecked == true,
-            BehindPlayers = Canvas.BehindPlayers, Animate = AnimateBox.IsChecked == true, Tracks = []
+            BehindPlayers = Canvas.BehindPlayers, Animate = AnimateBox.IsChecked == true,
+            Pitch = Canvas.Pitch, ShowSpeed = Canvas.Pitch is not null && SpeedBox.IsChecked == true,
+            Tracks = [], Camera = []
         };
+        // Bentuk dan lamanya tidak berubah: hasil pelacakan (termasuk koreksi manual) tetap dipakai.
+        if (Result.FollowMs == _scene.FollowMs && Result.Shapes.SequenceEqual(_scene.Shapes))
+            Result = Result with { Tracks = _scene.Tracks, Camera = _scene.Camera };
         DialogResult = true;
     }
 

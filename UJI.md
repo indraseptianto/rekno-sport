@@ -53,6 +53,14 @@ Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playl
 - [ ] **Keterangan** di bagian bawah, **Sorot kaki** di pemain lawan
 - [ ] Zona dengan **lalu ikuti pemain**: tiap sudut ikut pemainnya?
 
+## F. Koreksi pelacakan dan kalibrasi lapangan (baru)
+
+- [ ] Di tab **Detail**, klik **Koreksi** pada gambar yang mengikuti pemain
+- [ ] Geser slider sampai cincin lepas, seret bulatannya ke pemain yang benar, tunggu, putar lagi
+- [ ] Di editor gambar: **Kalibrasi**, klik 4 sudut kotak penalti sesuai petunjuk. Garis biru pas dengan lapangan?
+- [ ] **Garis offside** dan **Jarak**: angkanya masuk akal?
+- [ ] Nyalakan **Kecepatan pemain**, ikuti 5 dtk, saat kamera bergeser: angkanya wajar?
+
 ## Kalau ada masalah
 
 Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder data**).

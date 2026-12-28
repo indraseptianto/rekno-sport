@@ -58,7 +58,8 @@ internal static class Ffmpeg
                 var name = Path.Combine(folder, $"{Guid.NewGuid():N}");
                 await exporter.GrabFrameAsync(clip.VideoPath, scene.TimeMs, name + "-frame.png", token);
                 var frame = DrawingRenderer.Load(name + "-frame.png");
-                var composed = DrawingRenderer.Compose(frame, scene.Shapes, scene.BehindPlayers);
+                var composed = DrawingRenderer.Compose(
+                    frame, scene.Shapes, scene.BehindPlayers, 1, scene.Pitch);
                 DrawingRenderer.SavePng(composed, name + ".png");
                 stills[scene.Id] = name + ".png";
 
@@ -69,7 +70,8 @@ internal static class Ffmpeg
                     for (var i = 0; i < count; i++)
                     {
                         DrawingRenderer.SavePng(
-                            DrawingRenderer.Compose(frame, scene.Shapes, scene.BehindPlayers, (i + 1.0) / count),
+                            DrawingRenderer.Compose(
+                                frame, scene.Shapes, scene.BehindPlayers, (i + 1.0) / count, scene.Pitch),
                             Path.Combine(intro, $"f{i:00000}.png"));
                         await Pause(token);
                     }
@@ -89,7 +91,8 @@ internal static class Ffmpeg
                     var video = Path.Combine(follow, $"v{i:00000}.png");
                     if (scene.BehindPlayers && File.Exists(video)) key = DrawingRenderer.Load(video);
                     var layer = DrawingRenderer.Layer(frame.PixelWidth, frame.PixelHeight,
-                        Follow.At(scene, offset), Follow.Trails(scene, offset), key);
+                        Follow.At(scene, offset), Follow.Trails(scene, offset), key,
+                        Follow.PitchAt(scene, offset), Follow.Speeds(scene, offset));
                     DrawingRenderer.SavePng(layer, Path.Combine(follow, $"f{i:00000}.png"));
                     await Pause(token);
                 }
