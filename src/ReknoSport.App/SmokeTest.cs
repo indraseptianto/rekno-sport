@@ -110,6 +110,8 @@ internal static class SmokeTest
         };
         Capture(new DrawWindow(frame, every), folder, "gambar");
 
+        var feet = new[] { 0, 3, 4, 5, 6, 7, 8, 9 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
+
         // Semua efek baru sekaligus di atas frame, lengkap dan di tengah animasi.
         FramePoint Near(int i, double dx, double dy) => new(feet[i].X + dx, feet[i].Y + dy);
         List<Shape> effects =
@@ -128,7 +130,6 @@ internal static class SmokeTest
         Capture(new DrawWindow(frame, gol.Drawings[0]), folder, "gambar-seret");
 
         // Zona, sorot kaki, teks lapangan, dan keterangan.
-        var feet = new[] { 0, 3, 4, 5, 6, 7, 8, 9 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
         List<Shape> zones =
         [
             new() { Kind = ShapeKind.ZoneSolid, Color = "#FFC53D", Points = [feet[0], feet[1], feet[2]] },
