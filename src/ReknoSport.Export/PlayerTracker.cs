@@ -135,6 +135,8 @@ public sealed class PlayerTracker(string ffmpeg)
         finally
         {
             if (!process.HasExited) process.Kill();
+            // Tunggu sampai benar-benar keluar agar file video tidak lagi terkunci.
+            process.WaitForExit();
         }
     }
 
