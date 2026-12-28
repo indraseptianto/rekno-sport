@@ -19,7 +19,7 @@
       <Button Content="Hapus semua" Click="OnClear" Margin="0,0,6,4"/>
     </WrapPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
         <Button Content="Simpan PNG" Click="OnPng" Margin="0,0,6,0"/>
         <Button Content="Simpan gambar" Style="{StaticResource Primary}" Click="OnSave" Margin="0,0,6,0"/>
         <Button Content="Batal" IsCancel="True"/>
