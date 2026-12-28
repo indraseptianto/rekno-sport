@@ -67,9 +67,14 @@ internal static class DemoData
             TimeMs = 101_000,
             Shapes =
             [
-                new Shape { Kind = ShapeKind.Arrow, Points = [new(0.35, 0.65), new(0.66, 0.4)] },
-                new Shape { Kind = ShapeKind.Highlight, Points = [new(0.35, 0.65), new(0.39, 0.65)] },
-                new Shape { Kind = ShapeKind.Text, Points = [new(0.68, 0.34)], Text = "Ruang kosong" }
+                new Shape
+                {
+                    Kind = ShapeKind.Formation, Color = "#FFFFFF",
+                    Points = [new(0.30, 0.34), new(0.45, 0.52), new(0.62, 0.70), new(0.44, 0.84)]
+                },
+                new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(0.30, 0.24)], Text = "Candra" },
+                new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(0.44, 0.73)], Text = "Irfan" },
+                new Shape { Kind = ShapeKind.Arrow, Points = [new(0.64, 0.68), new(0.82, 0.46)] }
             ]
         });
         library.SaveEvents(match.Id, session.Events);

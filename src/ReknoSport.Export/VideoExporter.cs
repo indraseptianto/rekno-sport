@@ -59,6 +59,17 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
                 string.Join('\n', log.TrimEnd().Split('\n').TakeLast(3)));
     }
 
+    /// <summary>Gambar kecil untuk strip timeline.</summary>
+    public async Task ThumbnailAsync(string video, long ms, string png, int height, CancellationToken token)
+    {
+        var (code, _) = await RunAsync(
+        [
+            "-hide_banner", "-y", "-ss", Seconds(ms), "-i", Path.GetFullPath(video),
+            "-frames:v", "1", "-vf", $"scale=-2:{height}", Path.GetFullPath(png)
+        ], null, token);
+        if (code != 0 || !File.Exists(png)) throw new InvalidOperationException("Thumbnail tidak bisa diambil.");
+    }
+
     public async Task<TimeSpan> DurationAsync(string video, CancellationToken token)
     {
         var (_, log) = await RunAsync(["-hide_banner", "-i", Path.GetFullPath(video)], null, token);

@@ -10,10 +10,18 @@ namespace ReknoSport.App;
 public sealed class DrawCanvas : FrameworkElement
 {
     private readonly List<Shape> _shapes = [];
+    private readonly Stack<List<Shape>> _history = new();
     private Shape? _draft;
+    private int _selected = -1;
+    private ShapeHit? _drag;
+    private Shape? _dragOriginal;
+    private FramePoint? _dragFrom;
+    private bool _dragged;
 
     public BitmapSource? Frame { get; set; }
     public ShapeKind Tool { get; set; } = ShapeKind.Arrow;
+    /// <summary>Mode pilih: seret bentuk atau titiknya.</summary>
+    public bool Selecting { get; set; }
     public string Color { get; set; } = "#FFC53D";
     public int Thickness { get; set; } = 2;
     public string Label { get; set; } = "";
@@ -24,7 +32,17 @@ public sealed class DrawCanvas : FrameworkElement
     {
         _shapes.Clear();
         _shapes.AddRange(shapes);
+        _history.Clear();
+        _selected = -1;
         InvalidateVisual();
+    }
+
+    private void Remember() => _history.Push([.. _shapes]);
+
+    private void Add(Shape shape)
+    {
+        Remember();
+        _shapes.Add(shape);
     }
 
     /// <summary>Area dan formasi yang belum ditutup ikut disimpan.</summary>
@@ -33,7 +51,7 @@ public sealed class DrawCanvas : FrameworkElement
         if (_draft is { Kind: ShapeKind.Area or ShapeKind.Formation })
         {
             var points = _draft.Points.Take(_draft.Points.Count - 1).ToList();
-            if (points.Count > 1) _shapes.Add(_draft with { Points = points });
+            if (points.Count > 1) Add(_draft with { Points = points });
         }
         _draft = null;
         ReleaseMouseCapture();
@@ -43,7 +61,37 @@ public sealed class DrawCanvas : FrameworkElement
     public void Undo()
     {
         if (_draft is not null) _draft = null;
-        else if (_shapes.Count > 0) _shapes.RemoveAt(_shapes.Count - 1);
+        else if (_history.TryPop(out var before))
+        {
+            _shapes.Clear();
+            _shapes.AddRange(before);
+        }
+        _selected = -1;
+        InvalidateVisual();
+    }
+
+    public void Clear()
+    {
+        Finish();
+        if (_shapes.Count == 0) return;
+        Remember();
+        _shapes.Clear();
+        _selected = -1;
+        InvalidateVisual();
+    }
+
+    public void DeleteSelected()
+    {
+        if (_selected < 0 || _selected >= _shapes.Count) return;
+        Remember();
+        _shapes.RemoveAt(_selected);
+        _selected = -1;
+        InvalidateVisual();
+    }
+
+    public void Deselect()
+    {
+        _selected = -1;
         InvalidateVisual();
     }
 
@@ -62,7 +110,16 @@ public sealed class DrawCanvas : FrameworkElement
     {
         dc.DrawRectangle(Brushes.Black, null, new Rect(RenderSize));
         if (Frame is null || Area.IsEmpty) return;
-        DrawingRenderer.Draw(dc, _draft is null ? _shapes : [.. _shapes, _draft], Frame, Area);
+        var area = Area;
+        DrawingRenderer.Draw(dc, _draft is null ? _shapes : [.. _shapes, _draft], Frame, area);
+        if (!Selecting || _selected < 0 || _selected >= _shapes.Count) return;
+
+        // Pegangan hanya tampil di editor, tidak ikut diekspor.
+        var shape = _shapes[_selected];
+        var outline = new Pen(Brushes.Black, 1);
+        foreach (var point in shape.Kind == ShapeKind.Free ? shape.Points.Take(1) : shape.Points)
+            dc.DrawRectangle(Brushes.White, outline,
+                new Rect(area.X + point.X * area.Width - 5, area.Y + point.Y * area.Height - 5, 10, 10));
     }
 
     private FramePoint At(MouseEventArgs e)
@@ -81,9 +138,19 @@ public sealed class DrawCanvas : FrameworkElement
     {
         if (Frame is null) return;
         var point = At(e);
-        if (Tool == ShapeKind.Text)
+        if (Selecting)
         {
-            if (Label.Trim().Length > 0) _shapes.Add(New(point) with { Points = [point], Text = Label.Trim() });
+            _drag = ShapeEditing.Hit(_shapes, point, Frame.PixelWidth, Frame.PixelHeight);
+            _selected = _drag?.Shape ?? -1;
+            if (_drag is { } hit)
+            {
+                (_dragOriginal, _dragFrom, _dragged) = (_shapes[hit.Shape], point, false);
+                CaptureMouse();
+            }
+        }
+        else if (Tool is ShapeKind.Text or ShapeKind.Tag)
+        {
+            if (Label.Trim().Length > 0) Add(New(point) with { Points = [point], Text = Label.Trim() });
         }
         else if (Multi)
         {
@@ -103,6 +170,23 @@ public sealed class DrawCanvas : FrameworkElement
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (_drag is { } drag && _dragOriginal is not null && _dragFrom is { } from)
+        {
+            var to = At(e);
+            if (!_dragged && to == from) return;
+            if (!_dragged) Remember();
+            _dragged = true;
+            _shapes[drag.Shape] = ShapeEditing.Move(_dragOriginal, drag.Point, to.X - from.X, to.Y - from.Y);
+            InvalidateVisual();
+            return;
+        }
+        if (Selecting && Frame is not null)
+        {
+            Cursor = ShapeEditing.Hit(_shapes, At(e), Frame.PixelWidth, Frame.PixelHeight) is null
+                ? Cursors.Arrow : Cursors.SizeAll;
+            return;
+        }
+        Cursor = Cursors.Cross;
         if (_draft is null) return;
         var point = At(e);
         _draft = _draft.Kind == ShapeKind.Free
@@ -113,10 +197,16 @@ public sealed class DrawCanvas : FrameworkElement
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
+        if (_drag is not null)
+        {
+            _drag = null;
+            ReleaseMouseCapture();
+            return;
+        }
         if (_draft is null || Multi) return;
         // Klik tanpa seret tidak membuat bentuk, kecuali cincin dan lensa yang punya ukuran minimum.
         var moved = _draft.Points[0] != _draft.Points[^1];
-        if (moved || _draft.Kind is ShapeKind.Highlight or ShapeKind.Lens) _shapes.Add(_draft);
+        if (moved || _draft.Kind is ShapeKind.Highlight or ShapeKind.Lens) Add(_draft);
         _draft = null;
         ReleaseMouseCapture();
         InvalidateVisual();

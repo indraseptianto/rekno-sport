@@ -109,6 +109,16 @@ internal static class SmokeTest
             }).ToList()
         };
         Capture(new DrawWindow(frame, every), folder, "gambar");
+        Capture(new DrawWindow(frame, gol.Drawings[0]), folder, "gambar-seret");
+
+        // Timeline dengan strip gambar, klip terpilih, dan zoom.
+        var editing = new MainWindow(library, match);
+        Capture(editing, folder, "timeline", () =>
+        {
+            Wait(editing.FilmstripTask);
+            editing.ShowFirstEventDetail();
+            editing.SideTabs.SelectedIndex = 0;
+        });
 
         var item = PlaylistItem.From(gol, library.Players(match.OurTeamId), library.Periods(match.Id));
         var stills = Path.Combine(folder, "beku");

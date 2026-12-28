@@ -6,37 +6,69 @@ using ReknoSport.Domain;
 
 namespace ReknoSport.App;
 
-/// <summary>Satu baris per kode; geser tepi klip untuk mengubah awal atau akhir (PRD TAG-06).</summary>
+/// <summary>
+/// Timeline bergaya editor video: penggaris, strip gambar, satu baris per kode.
+/// Playhead bisa diseret, klip bisa digeser dan dipotong dari ujungnya (PRD TAG-06).
+/// </summary>
 public sealed class TimelineView : FrameworkElement
 {
-    private const double LabelWidth = 170;
-    private const double RowHeight = 22;
-    private const double Ruler = 18;
-    private const double EdgeGrip = 5;
+    public const double LabelWidth = 130;
+    private const double Ruler = 24;
+    private const double Strip = 44;
+    private const double RowHeight = 28;
+    private const double Grip = 9;
+    private const double SnapPixels = 8;
+
+    private static readonly Brush Panel = Solid(0x1C, 0x1F, 0x23);
+    private static readonly Brush Lane = Solid(0x22, 0x26, 0x2B);
+    private static readonly Brush Edge = Solid(0x3A, 0x40, 0x48);
+    private static readonly Brush Muted = Solid(0x99, 0xA1, 0xAC);
+    private static readonly Brush Accent = Solid(0xFF, 0xC5, 0x3D);
+    private static readonly Brush Ink = Solid(0x14, 0x16, 0x19);
 
     private IReadOnlyList<MatchEvent> _events = [];
     private List<string> _rows = [];
     private Dictionary<string, Brush> _colors = [];
+    private IReadOnlyList<Period> _periods = [];
+    private IReadOnlyList<(long Ms, ImageSource Image)> _thumbnails = [];
     private long _durationMs = 1;
     private long _positionMs;
     private Guid? _selected;
-    private double _labelOffset;
+    private double _offset;
+    private double _viewport = double.PositiveInfinity;
 
+    private bool _scrubbing;
     private MatchEvent? _drag;
-    private bool _dragStart;
-    private long _dragDeltaMs;
-    private double _dragOriginX;
+    private ClipDragMode _mode;
+    private (long Start, long End) _preview;
+    private double _origin;
+    private bool _moved;
+    private long _anchorMs;
 
-    private IReadOnlyList<Period> _periods = [];
+    public event Action<Guid>? Selected;
+    public event Action<long>? SeekRequested;
+    /// <summary>Menyeret mulai; pemutaran sebaiknya dijeda.</summary>
+    public event Action? DragStarted;
+    public event Action<Guid, long, long>? Adjusted;
+    /// <summary>Faktor zoom dan posisi kursor (Ctrl+scroll).</summary>
+    public event Action<double, double>? ZoomRequested;
+
+    private static Brush Solid(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
 
     public IReadOnlyList<Period> Periods
     {
         set { _periods = value; InvalidateVisual(); }
     }
 
-    public event Action<Guid>? Selected;
-    public event Action<long>? SeekRequested;
-    public event Action<Guid, long, long>? Adjusted;
+    public IReadOnlyList<(long Ms, ImageSource Image)> Thumbnails
+    {
+        set { _thumbnails = value; InvalidateVisual(); }
+    }
 
     public void Show(IReadOnlyList<MatchEvent> events, IReadOnlyList<CodeButton> codes, long durationMs, Guid? selected)
     {
@@ -59,129 +91,249 @@ public sealed class TimelineView : FrameworkElement
 
     public long PositionMs
     {
+        get => _positionMs;
         set
         {
-            if (_positionMs == value) return;
+            // Saat diseret, posisi mengikuti kursor, bukan pemutar.
+            if (_scrubbing || _positionMs == value) return;
             _positionMs = value;
             InvalidateVisual();
         }
     }
 
-    /// <summary>Posisi gulir horizontal, agar nama baris tetap terlihat.</summary>
-    public double LabelOffset
+    public bool IsDragging => _scrubbing || _drag is not null;
+
+    /// <summary>Bagian yang sedang terlihat di ScrollViewer.</summary>
+    public void SetViewport(double offset, double width)
     {
-        set { _labelOffset = value; InvalidateVisual(); }
+        (_offset, _viewport) = (offset, width);
+        InvalidateVisual();
     }
 
-    protected override Size MeasureOverride(Size availableSize) =>
-        new(0, Ruler + Math.Max(1, _rows.Count) * RowHeight);
+    public double XOf(long ms) => LabelWidth + ms * Scale;
 
-    private double Scale => Math.Max(1, ActualWidth - LabelWidth) / _durationMs;
-    private double X(long ms) => LabelWidth + ms * Scale;
+    protected override Size MeasureOverride(Size availableSize) =>
+        new(0, Ruler + Strip + Math.Max(1, _rows.Count) * RowHeight + 6);
+
+    private double Scale => Math.Max(1, ActualWidth - LabelWidth - 12) / _durationMs;
     private long Ms(double x) => (long)Math.Clamp((x - LabelWidth) / Scale, 0, _durationMs);
 
-    private Rect Bounds(MatchEvent e, long startMs, long endMs) =>
-        new(X(startMs), Ruler + _rows.IndexOf(e.Code) * RowHeight + 4,
-            Math.Max(3, (endMs - startMs) * Scale), RowHeight - 8);
+    private Rect Bounds(string code, long startMs, long endMs) =>
+        new(XOf(startMs), Ruler + Strip + _rows.IndexOf(code) * RowHeight + 3,
+            Math.Max(4, (endMs - startMs) * Scale), RowHeight - 6);
 
     protected override void OnRender(DrawingContext dc)
     {
-        var panel = new SolidColorBrush(Color.FromRgb(0x1C, 0x1F, 0x23));
-        var line = new Pen(new SolidColorBrush(Color.FromRgb(0x3A, 0x40, 0x48)), 1);
-        var muted = new SolidColorBrush(Color.FromRgb(0x99, 0xA1, 0xAC));
-        var accent = new SolidColorBrush(Color.FromRgb(0xFF, 0xC5, 0x3D));
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        dc.DrawRectangle(panel, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        FormattedText Text(string value, double size, Brush brush, string font = "Segoe UI") =>
+            new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(font), size, brush, dpi);
 
-        FormattedText Text(string value, Brush brush) =>
-            new(value, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                new Typeface("Bahnschrift"), 11, brush, dpi);
+        dc.DrawRectangle(Panel, null, new Rect(0, 0, ActualWidth, ActualHeight));
+        var left = _offset;
+        var right = Math.Min(ActualWidth, _offset + _viewport);
 
-        // Jarak penanda menyesuaikan zoom agar angkanya tidak bertumpuk.
-        var step = new long[] { 1, 5, 10, 15, 30, 60 }.FirstOrDefault(m => m * 60_000 * Scale >= 48, 60) * 60_000;
-        for (var ms = 0L; ms <= _durationMs; ms += step)
+        for (var i = 0; i < _rows.Count; i++)
+            dc.DrawRectangle(Lane, null,
+                new Rect(LabelWidth, Ruler + Strip + i * RowHeight + 1, Math.Max(0, ActualWidth - LabelWidth), RowHeight - 2));
+
+        DrawStrip(dc, left, right);
+
+        // Jarak angka menyesuaikan zoom; garis kecil di antaranya.
+        var steps = new long[] { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800 };
+        var step = steps.FirstOrDefault(s => s * 1000 * Scale >= 70, 3600) * 1000;
+        var minor = step / 5.0;
+        for (var i = (long)(Ms(left) / minor); i * minor <= Math.Min(_durationMs, Ms(right)); i++)
         {
-            dc.DrawLine(line, new Point(X(ms), Ruler - 4), new Point(X(ms), ActualHeight));
-            dc.DrawText(Text($"{ms / 60_000}", muted), new Point(X(ms) + 3, 1));
+            var x = XOf((long)(i * minor));
+            var major = i % 5 == 0;
+            dc.DrawRectangle(Edge, null, new Rect(x, Ruler - (major ? 9 : 4), 1, major ? 9 : 4));
+            if (!major) continue;
+            var seconds = i * step / 5 / 1000;
+            dc.DrawText(Text($"{seconds / 60:00}:{seconds % 60:00}", 11, Muted, "Bahnschrift"), new Point(x + 4, 2));
         }
         foreach (var period in _periods.Where(p => p.KickoffVideoMs <= _durationMs))
-        {
-            var x = X(period.KickoffVideoMs);
-            dc.DrawLine(new Pen(muted, 1) { DashStyle = DashStyles.Dash }, new Point(x, 0), new Point(x, ActualHeight));
-        }
+            dc.DrawLine(new Pen(Muted, 1) { DashStyle = DashStyles.Dash },
+                new Point(XOf(period.KickoffVideoMs), 0), new Point(XOf(period.KickoffVideoMs), ActualHeight));
 
-        var rows = _rows.Select((name, index) => (name, index)).ToDictionary(r => r.name, r => r.index);
-        var outline = new Pen(Brushes.White, 2);
         foreach (var e in _events)
         {
-            var (start, end) = (e.StartMs, e.EndMs);
-            if (_drag?.Id == e.Id)
+            var (start, end) = _drag?.Id == e.Id ? _preview : (e.StartMs, e.EndMs);
+            var bounds = Bounds(e.Code, start, end);
+            if (bounds.Right < left || bounds.Left > right) continue;
+            dc.DrawRoundedRectangle(_colors.GetValueOrDefault(e.Code, Brushes.Gray), null, bounds, 4, 4);
+            if (bounds.Width > 44)
             {
-                if (_dragStart) start = Math.Clamp(start + _dragDeltaMs, 0, end - 1);
-                else end = Math.Clamp(end + _dragDeltaMs, start + 1, _durationMs);
+                var label = Text($"{e.Code} {(end - start) / 1000.0:0.0}s", 11, Brushes.White);
+                label.MaxTextWidth = bounds.Width - 2 * Grip;
+                label.MaxLineCount = 1;
+                label.Trimming = TextTrimming.CharacterEllipsis;
+                dc.DrawText(label, new Point(bounds.Left + Grip + 1, bounds.Top + 3));
             }
-            var bounds = new Rect(X(start), Ruler + rows[e.Code] * RowHeight + 4,
-                Math.Max(3, (end - start) * Scale), RowHeight - 8);
-            dc.DrawRoundedRectangle(_colors.GetValueOrDefault(e.Code, Brushes.Gray),
-                e.Id == _selected ? outline : null, bounds, 2, 2);
+            // Penanda momen yang bergambar.
+            foreach (var scene in e.Drawings.Where(s => s.TimeMs >= start && s.TimeMs <= end))
+            {
+                var x = XOf(scene.TimeMs);
+                var y = bounds.Bottom - 1;
+                var diamond = new StreamGeometry();
+                using (var path = diamond.Open())
+                {
+                    path.BeginFigure(new Point(x, y - 5), true, true);
+                    path.PolyLineTo([new(x + 5, y), new(x, y + 5), new(x - 5, y)], true, true);
+                }
+                dc.DrawGeometry(Brushes.White, new Pen(Ink, 1), diamond);
+            }
+            if (e.Id != _selected) continue;
+
+            // Bingkai dan pegangan potong pada klip terpilih.
+            dc.DrawRoundedRectangle(null, new Pen(Accent, 2), bounds, 4, 4);
+            foreach (var x in new[] { bounds.Left - Grip + 2, bounds.Right - 2 })
+            {
+                var handle = new Rect(x, bounds.Top - 1, Grip, bounds.Height + 2);
+                dc.DrawRoundedRectangle(Accent, null, handle, 3, 3);
+                dc.DrawRectangle(Ink, null, new Rect(handle.Left + Grip / 2 - 0.75, handle.Top + 6, 1.5, handle.Height - 12));
+            }
         }
 
-        var playhead = X(Math.Min(_positionMs, _durationMs));
-        dc.DrawLine(new Pen(accent, 2), new Point(playhead, 0), new Point(playhead, ActualHeight));
+        var head = XOf(Math.Min(_positionMs, _durationMs));
+        dc.DrawRectangle(Brushes.White, null, new Rect(head - 1, 8, 2, Math.Max(0, ActualHeight - 8)));
+        dc.DrawRoundedRectangle(Accent, null, new Rect(head - 7, 0, 14, 14), 4, 4);
 
-        dc.DrawRectangle(panel, null, new Rect(_labelOffset, 0, LabelWidth, ActualHeight));
+        dc.DrawRectangle(Panel, null, new Rect(_offset, 0, LabelWidth, ActualHeight));
+        dc.DrawText(Text("Video", 12, Muted), new Point(_offset + 10, Ruler + Strip / 2 - 8));
         for (var i = 0; i < _rows.Count; i++)
         {
-            var text = new FormattedText(_rows[i], CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"), 12, Brushes.White, dpi)
-            { MaxTextWidth = LabelWidth - 14, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
-            dc.DrawText(text, new Point(_labelOffset + 10, Ruler + i * RowHeight + 3));
+            var y = Ruler + Strip + i * RowHeight;
+            dc.DrawRoundedRectangle(_colors.GetValueOrDefault(_rows[i], Brushes.Gray), null,
+                new Rect(_offset + 10, y + 9, 4, RowHeight - 18), 2, 2);
+            var name = Text(_rows[i], 12, Brushes.White);
+            name.MaxTextWidth = LabelWidth - 26;
+            name.MaxLineCount = 1;
+            name.Trimming = TextTrimming.CharacterEllipsis;
+            dc.DrawText(name, new Point(_offset + 20, y + 6));
         }
+    }
+
+    private void DrawStrip(DrawingContext dc, double left, double right)
+    {
+        var strip = new Rect(LabelWidth, Ruler + 2, Math.Max(0, XOf(_durationMs) - LabelWidth), Strip - 6);
+        dc.DrawRoundedRectangle(Lane, null, strip, 4, 4);
+        if (_thumbnails.Count == 0) return;
+        var width = strip.Height * 16 / 9;
+        dc.PushClip(new RectangleGeometry(strip));
+        var first = Math.Max(0, (int)((left - strip.Left) / width));
+        for (var x = strip.Left + first * width; x < Math.Min(strip.Right, right); x += width)
+        {
+            var ms = Ms(x + width / 2);
+            var nearest = _thumbnails.MinBy(t => Math.Abs(t.Ms - ms));
+            dc.DrawImage(nearest.Image, new Rect(x, strip.Top, width - 1, strip.Height));
+        }
+        dc.Pop();
+    }
+
+    // Klip teratas yang kena; klip terpilih menang dan pegangannya ikut dihitung.
+    private (MatchEvent Event, ClipDragMode Mode)? HitClip(Point point)
+    {
+        foreach (var e in _events.Reverse().OrderByDescending(x => x.Id == _selected))
+        {
+            var bounds = Bounds(e.Code, e.StartMs, e.EndMs);
+            var reach = e.Id == _selected ? Grip : 2;
+            if (point.Y < bounds.Top - 2 || point.Y > bounds.Bottom + 2
+                || point.X < bounds.Left - reach || point.X > bounds.Right + reach) continue;
+            // Klip sempit: tengahnya tetap bisa digeser.
+            var inside = Math.Min(Grip, bounds.Width / 3);
+            var mode = point.X <= bounds.Left + (bounds.Width < 3 * Grip && e.Id == _selected ? 0 : inside) ? ClipDragMode.Start
+                : point.X >= bounds.Right - (bounds.Width < 3 * Grip && e.Id == _selected ? 0 : inside) ? ClipDragMode.End
+                : ClipDragMode.Move;
+            return (e, mode);
+        }
+        return null;
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         var point = e.GetPosition(this);
-        if (point.X < _labelOffset + LabelWidth) return;
-        var hit = _events.LastOrDefault(x =>
-        {
-            var b = Bounds(x, x.StartMs, x.EndMs);
-            b.Inflate(2, 0);
-            return b.Contains(point);
-        });
+        if (point.X < _offset + LabelWidth) return;
+        var hit = point.Y >= Ruler + Strip ? HitClip(point) : null;
         if (hit is null)
         {
-            SeekRequested?.Invoke(Ms(point.X));
+            DragStarted?.Invoke();
+            _scrubbing = true;
+            CaptureMouse();
+            Scrub(point.X);
             return;
         }
 
-        var bounds = Bounds(hit, hit.StartMs, hit.EndMs);
-        var nearStart = Math.Abs(point.X - bounds.Left) <= EdgeGrip;
-        var nearEnd = Math.Abs(point.X - bounds.Right) <= EdgeGrip;
-        _selected = hit.Id;
-        Selected?.Invoke(hit.Id);
-        if (e.ClickCount == 2) SeekRequested?.Invoke(hit.StartMs);
-        else if (nearStart || nearEnd)
+        var (clip, mode) = hit.Value;
+        _selected = clip.Id;
+        Selected?.Invoke(clip.Id);
+        if (e.ClickCount == 2)
         {
-            (_drag, _dragStart, _dragDeltaMs, _dragOriginX) = (hit, nearStart && !nearEnd, 0, point.X);
-            CaptureMouse();
+            SeekRequested?.Invoke(clip.StartMs);
+            return;
         }
+        // Daftar bisa disusun ulang saat memilih; ambil data terbaru.
+        _drag = _events.FirstOrDefault(x => x.Id == clip.Id) ?? clip;
+        (_mode, _preview, _origin, _moved) = (mode, (_drag.StartMs, _drag.EndMs), point.X, false);
+        // Posisi saat klik; playhead ikut berpindah selama menyeret.
+        _anchorMs = _positionMs;
+        CaptureMouse();
+        InvalidateVisual();
+    }
+
+    private void Scrub(double x)
+    {
+        _positionMs = Ms(x);
+        SeekRequested?.Invoke(_positionMs);
         InvalidateVisual();
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (_drag is null) return;
-        _dragDeltaMs = (long)((e.GetPosition(this).X - _dragOriginX) / Scale);
-        InvalidateVisual();
+        var point = e.GetPosition(this);
+        if (_scrubbing) Scrub(point.X);
+        else if (_drag is { } clip)
+        {
+            if (!_moved && Math.Abs(point.X - _origin) < 3) return;
+            if (!_moved) DragStarted?.Invoke();
+            _moved = true;
+            var snaps = _events.Where(x => x.Id != clip.Id).SelectMany(x => new[] { x.StartMs, x.EndMs })
+                .Append(_anchorMs).ToList();
+            _preview = ClipDrag.Apply(clip.StartMs, clip.EndMs, _mode, (long)((point.X - _origin) / Scale),
+                _durationMs, snaps, (long)(SnapPixels / Scale));
+            // Pratinjau frame di ujung yang sedang diubah.
+            SeekRequested?.Invoke(_mode == ClipDragMode.End ? _preview.End : _preview.Start);
+            InvalidateVisual();
+        }
+        else
+        {
+            var mode = point.Y >= Ruler + Strip && point.X > _offset + LabelWidth ? HitClip(point)?.Mode : null;
+            Cursor = mode switch
+            {
+                ClipDragMode.Move => Cursors.Hand,
+                null => Cursors.Arrow,
+                _ => Cursors.SizeWE
+            };
+        }
     }
 
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();
+
+    // Satu jalur penyelesaian, juga saat capture diambil (Alt+Tab, dialog).
+    protected override void OnLostMouseCapture(MouseEventArgs e)
     {
-        if (_drag is not { } drag) return;
-        var delta = _dragDeltaMs;
+        _scrubbing = false;
+        if (_drag is not { } clip) return;
         _drag = null;
-        ReleaseMouseCapture();
-        if (delta != 0) Adjusted?.Invoke(drag.Id, _dragStart ? delta : 0, _dragStart ? 0 : delta);
+        var (start, end) = _preview;
+        if (_moved && (start, end) != (clip.StartMs, clip.EndMs))
+            Adjusted?.Invoke(clip.Id, start - clip.StartMs, end - clip.EndMs);
+        else InvalidateVisual();
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        ZoomRequested?.Invoke(e.Delta > 0 ? 1.25 : 0.8, e.GetPosition(this).X);
+        e.Handled = true;
     }
 }

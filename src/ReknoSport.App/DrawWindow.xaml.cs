@@ -16,15 +16,16 @@ public partial class DrawWindow : Window
         (ShapeKind.Line, "Garis", "Seret untuk menarik garis."),
         (ShapeKind.Free, "Bebas", "Seret untuk mencoret."),
         (ShapeKind.Circle, "Lingkaran", "Seret dari sudut ke sudut."),
-        (ShapeKind.Highlight, "Sorot pemain", "Klik di kaki pemain, seret untuk memperbesar."),
+        (ShapeKind.Highlight, "Cincin pemain", "Klik di kaki pemain, seret untuk memperbesar."),
         (ShapeKind.Spotlight, "Spotlight", "Seret kotak di sekitar pemain; sisanya digelapkan."),
         (ShapeKind.Area, "Area", "Klik tiap sudut, klik kanan untuk selesai."),
-        (ShapeKind.Formation, "Formasi", "Klik tiap pemain, klik kanan untuk selesai."),
+        (ShapeKind.Formation, "Formasi", "Klik di kaki tiap pemain, klik kanan untuk selesai. Garis menghubungkan mereka."),
         (ShapeKind.Lens, "Lensa", "Klik yang mau diperbesar, seret untuk ukuran."),
+        (ShapeKind.Tag, "Label nama", "Tulis nama di Isi teks, lalu klik di atas kepala pemain."),
         (ShapeKind.Text, "Teks", "Tulis isi teks, lalu klik di gambar.")
     ];
 
-    private static readonly string[] Colors = ["#FFC53D", "#FFFFFF", "#EF4444", "#3B82F6", "#22C55E"];
+    private static readonly string[] Colors = ["#FFFFFF", "#FFC53D", "#EF4444", "#3B82F6", "#22C55E"];
 
     private readonly Scene _scene;
 
@@ -38,6 +39,19 @@ public partial class DrawWindow : Window
         Canvas.Frame = frame;
         Canvas.Load(scene.Shapes);
 
+        var select = new RadioButton
+        {
+            Content = "Pilih & seret", Style = (Style)FindResource("Segment"), GroupName = "tool",
+            MinWidth = 100, Margin = new Thickness(0, 0, 10, 4)
+        };
+        select.Checked += (_, _) =>
+        {
+            Canvas.Finish();
+            Canvas.Selecting = true;
+            HintText.Text = "Seret cincin untuk memindah pemain, seret garis untuk memindah semuanya. Delete menghapus.";
+        };
+        ToolPanel.Children.Add(select);
+
         foreach (var (kind, name, hint) in Tools)
         {
             var button = new RadioButton
@@ -48,12 +62,16 @@ public partial class DrawWindow : Window
             button.Checked += (_, _) =>
             {
                 Canvas.Finish();
+                Canvas.Selecting = false;
+                Canvas.Deselect();
                 Canvas.Tool = kind;
                 HintText.Text = hint;
             };
             ToolPanel.Children.Add(button);
         }
-        ((RadioButton)ToolPanel.Children[0]).IsChecked = true;
+        // Gambar yang sudah ada langsung bisa diseret; yang baru mulai dari formasi.
+        var start = scene.Shapes.Count > 0 ? 0 : 1 + Array.FindIndex(Tools, t => t.Kind == ShapeKind.Formation);
+        ((RadioButton)ToolPanel.Children[start]).IsChecked = true;
 
         foreach (var color in Colors)
         {
@@ -95,11 +113,7 @@ public partial class DrawWindow : Window
 
     private void OnUndo(object sender, RoutedEventArgs e) => Canvas.Undo();
 
-    private void OnClear(object sender, RoutedEventArgs e)
-    {
-        Canvas.Finish();
-        Canvas.Load([]);
-    }
+    private void OnClear(object sender, RoutedEventArgs e) => Canvas.Clear();
 
     private void OnPng(object sender, RoutedEventArgs e)
     {
@@ -127,6 +141,7 @@ public partial class DrawWindow : Window
     {
         if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control) Canvas.Undo();
         else if (e.Key == Key.Enter && !LabelBox.IsKeyboardFocused) Canvas.Finish();
+        else if (e.Key == Key.Delete && !LabelBox.IsKeyboardFocused) Canvas.DeleteSelected();
         else return;
         e.Handled = true;
     }

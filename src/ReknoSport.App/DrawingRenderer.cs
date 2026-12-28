@@ -101,16 +101,31 @@ internal static class DrawingRenderer
                 dc.DrawEllipse(null, pen, Center(box), box.Width / 2, box.Height / 2);
                 break;
             case ShapeKind.Highlight:
-                // Cincin pipih di kaki pemain: pusat di titik pertama.
-                var radius = Math.Max((last - first).Length, width * 3);
-                dc.DrawEllipse(Fill(color, 70), pen, first, radius, radius * 0.38);
+                // Cincin di kaki pemain: pusat di titik pertama.
+                Ring(dc, color, first, Math.Max((last - first).Length, area.Height * 0.03), area);
                 break;
             case ShapeKind.Area:
                 dc.DrawGeometry(Fill(color, 60), pen, Path_(points, closed: true));
                 break;
             case ShapeKind.Formation:
-                dc.DrawGeometry(null, pen, Path_(points, closed: false));
-                foreach (var point in points) dc.DrawEllipse(pen.Brush, null, point, width * 2.2, width * 2.2);
+                // Garis penghubung bertepi hitam, lalu cincin di tiap pemain.
+                if (points.Count > 1)
+                {
+                    var link = Path_(points, closed: false);
+                    var edge = new Pen(Brushes.Black, width * 2)
+                    {
+                        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
+                    };
+                    dc.DrawGeometry(null, edge, link);
+                    dc.DrawGeometry(null, new Pen(pen.Brush, width * 1.2)
+                    {
+                        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
+                    }, link);
+                }
+                foreach (var point in points) Ring(dc, color, point, area.Height * (0.022 + 0.005 * shape.Size), area);
+                break;
+            case ShapeKind.Tag:
+                Tag(dc, color, shape, first, area);
                 break;
             case ShapeKind.Lens:
                 Lens(dc, pen, frame, area, shape.Points[0], first, Math.Max((last - first).Length, width * 6));
@@ -126,6 +141,44 @@ internal static class DrawingRenderer
                 dc.DrawText(text, first);
                 break;
         }
+    }
+
+    private static void Ring(DrawingContext dc, Color color, Point center, double radius, Rect area)
+    {
+        var flat = radius * 0.38;
+        var glow = new RadialGradientBrush(Color.FromArgb(170, color.R, color.G, color.B),
+            Color.FromArgb(0, color.R, color.G, color.B));
+        dc.DrawEllipse(glow, null, center, radius * 1.7, flat * 2.2);
+        dc.DrawEllipse(Fill(color, 190), null, center, radius, flat);
+        dc.DrawEllipse(null, new Pen(Brushes.Black, area.Height * 0.006)
+        {
+            DashStyle = new DashStyle([3.2, 1.4], 0)
+        }, center, radius, flat);
+        dc.DrawEllipse(null, new Pen(new SolidColorBrush(color), area.Height * 0.003), center, radius * 1.18, flat * 1.18);
+    }
+
+    // Label nama: kotak hitam miring dengan penanda dan garis bawah berwarna.
+    private static void Tag(DrawingContext dc, Color color, Shape shape, Point center, Rect area)
+    {
+        var size = area.Height * (0.022 + 0.008 * shape.Size);
+        var text = new FormattedText(shape.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal),
+            size, Brushes.White, 1.0);
+        var height = text.Height * 1.15;
+        var slant = height * 0.3;
+        var width = text.Width + height * 1.5;
+        var left = center.X - width / 2;
+        var top = center.Y - height / 2;
+        var accent = new SolidColorBrush(color);
+
+        dc.DrawGeometry(Brushes.Black, null, Path_(
+            [new(left + slant, top), new(left + width + slant, top), new(left + width, top + height), new(left, top + height)],
+            closed: true));
+        dc.DrawGeometry(accent, null, Path_(
+            [new(left + slant, top + height * 0.12), new(left + height * 0.66, top + height * 0.5),
+                new(left + height * 0.06, top + height * 0.88)], closed: true));
+        dc.DrawRectangle(accent, null, new Rect(left, top + height, width, height * 0.09));
+        dc.DrawText(text, new Point(left + height * 0.95, top + (height - text.Height) / 2));
     }
 
     private static Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);

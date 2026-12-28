@@ -121,15 +121,19 @@
     </TabControl>
 
     <!-- Timeline dan daftar -->
-    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="230">
+    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="270">
       <TabItem Header="Timeline">
         <DockPanel>
-          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="6,4">
-            <TextBlock Text="Zoom" Style="{StaticResource MutedText}" Margin="0,0,6,0"/>
-            <ComboBox x:Name="ZoomBox" Width="64" Focusable="False" SelectionChanged="OnZoomChanged"/>
-          </StackPanel>
+          <DockPanel DockPanel.Dock="Bottom" Margin="8,4">
+            <Slider x:Name="ZoomSlider" DockPanel.Dock="Right" Width="150" Minimum="0" Maximum="1" Focusable="False"
+                    IsMoveToPointEnabled="True" VerticalAlignment="Center" ValueChanged="OnZoomChanged"/>
+            <TextBlock DockPanel.Dock="Right" Text="Zoom" Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
+            <TextBlock Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
+                       Text="Seret klip untuk menggeser, tarik ujungnya untuk memotong, Ctrl+scroll untuk zoom."/>
+          </DockPanel>
           <ScrollViewer x:Name="TimelineScroll" Focusable="False" HorizontalScrollBarVisibility="Auto"
-                        VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll">
+                        VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll"
+                        PreviewMouseWheel="OnTimelineWheel">
             <local:TimelineView x:Name="Timeline" VerticalAlignment="Top" HorizontalAlignment="Left"/>
           </ScrollViewer>
         </DockPanel>
@@ -169,6 +173,14 @@
         </DockPanel>
       </TabItem>
     </TabControl>
+    <Thumb DockPanel.Dock="Bottom" Height="6" Cursor="SizeNS" DragDelta="OnResizeBottom" Focusable="False"
+           ToolTip="Seret untuk mengubah tinggi timeline">
+      <Thumb.Template>
+        <ControlTemplate TargetType="Thumb">
+          <Border Background="#282C32"/>
+        </ControlTemplate>
+      </Thumb.Template>
+    </Thumb>
 
     <!-- Kontrol video -->
     <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" Padding="10,8"

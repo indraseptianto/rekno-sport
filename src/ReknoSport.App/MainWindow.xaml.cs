@@ -61,8 +61,6 @@ public partial class MainWindow : Window
         _refreshing = true;
         SpeedBox.ItemsSource = new[] { 0.25, 0.5, 1.0, 1.5, 2.0, 4.0 };
         SpeedBox.SelectedItem = 1.0;
-        ZoomBox.ItemsSource = new[] { 1, 2, 4, 8 };
-        ZoomBox.SelectedItem = 1;
         SetChoices(FilterTeam, "Semua tim", "Kita", "Lawan");
         SetChoices(FilterLabel, "Semua label", "Berhasil", "Gagal", "Kiri", "Tengah", "Kanan", "Ditekan", "Bebas");
         SetChoices(FilterHalf, "Semua babak", "1", "2");
@@ -74,6 +72,8 @@ public partial class MainWindow : Window
         Pitch.Picked += point => Change(id => _session.AddPoint(id, point));
         Timeline.Selected += SelectEvent;
         Timeline.SeekRequested += SeekTo;
+        Timeline.DragStarted += PauseVideo;
+        Timeline.ZoomRequested += ZoomAt;
         Timeline.Adjusted += (id, start, end) =>
         {
             _session.AdjustTimes(id, start, end);
@@ -81,12 +81,13 @@ public partial class MainWindow : Window
         };
         TimelineScroll.SizeChanged += (_, _) => ResizeTimeline();
 
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
         timer.Tick += (_, _) => Tick();
         timer.Start();
         Closing += (_, _) =>
         {
             timer.Stop();
+            _filmstrip?.Cancel();
             if (_video is not null) { _session.StopAll(NowMs); SaveEvents(); }
             Video.Close();
         };
@@ -130,6 +131,7 @@ public partial class MainWindow : Window
     {
         TimeText.Text = Format(NowMs);
         Timeline.PositionMs = NowMs;
+        if (_playing && !Timeline.IsDragging) FollowPlayhead();
         PlayButton.Content = _playing ? "Jeda" : "Putar";
         if (CurrentMinute != _stripMinute) BuildPlayerStrip();
     }
@@ -651,6 +653,8 @@ public partial class MainWindow : Window
         _playing = false;
         Video.Close();
         Video.Source = null;
+        _filmstrip?.Cancel();
+        Timeline.Thumbnails = [];
         if (!File.Exists(video.Path))
         {
             if (Ui.Confirm(this, $"Video tidak ditemukan:\n{video.Path}\n\nCari filenya sekarang?")) Relink();
@@ -659,6 +663,7 @@ public partial class MainWindow : Window
         Video.Source = new Uri(video.Path);
         Video.Play();
         Video.Pause();
+        LoadFilmstrip(video);
     }
 
     private void OnRelink(object sender, RoutedEventArgs e) => Relink();
@@ -698,6 +703,7 @@ public partial class MainWindow : Window
                 _video = _video with { DurationMs = duration };
                 _library.SaveVideo(_video);
                 _videos = _library.Videos(_match.Id);
+                LoadFilmstrip(_video);
                 Refresh();
             }
         }
@@ -732,21 +738,66 @@ public partial class MainWindow : Window
         SpeedBox.SelectedIndex = Math.Clamp(SpeedBox.SelectedIndex + step, 0, SpeedBox.Items.Count - 1);
     }
 
-    private void OnZoomChanged(object sender, SelectionChangedEventArgs e)
+    private CancellationTokenSource? _filmstrip;
+
+    internal Task FilmstripTask { get; private set; } = Task.CompletedTask;
+
+    private void LoadFilmstrip(Video video)
     {
-        if (Timeline is not null) ResizeTimeline();
+        _filmstrip?.Cancel();
+        var source = _filmstrip = new CancellationTokenSource();
+        FilmstripTask = Filmstrip.LoadAsync(video.Path, video.DurationMs,
+            images => { if (!source.IsCancellationRequested) Timeline.Thumbnails = images; }, source.Token);
+    }
+
+    // Slider 0-1 dipetakan ke 1x-40x secara logaritmik agar halus di zoom kecil.
+    private const double MaxZoom = 40;
+    private double Zoom => Math.Pow(MaxZoom, ZoomSlider.Value);
+
+    private void OnZoomChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (Timeline is not null && TimelineScroll is not null) ResizeTimeline();
     }
 
     private void ResizeTimeline()
     {
-        if (ZoomBox.SelectedItem is int zoom)
-            Timeline.Width = Math.Max(300, TimelineScroll.ActualWidth - 20) * zoom;
+        Timeline.Width = Math.Max(300, TimelineScroll.ActualWidth - 20) * Zoom;
+        Timeline.SetViewport(TimelineScroll.HorizontalOffset, TimelineScroll.ActualWidth);
     }
 
-    private void OnTimelineScroll(object sender, ScrollChangedEventArgs e)
+    /// <summary>Zoom dengan waktu di bawah kursor tetap di tempatnya.</summary>
+    private void ZoomAt(double factor, double cursorX)
     {
-        if (e.HorizontalChange != 0) Timeline.LabelOffset = e.HorizontalOffset;
+        var screenX = cursorX - TimelineScroll.HorizontalOffset;
+        var lane = Math.Max(1, Timeline.ActualWidth - TimelineView.LabelWidth - 12);
+        var ratio = Math.Max(0, cursorX - TimelineView.LabelWidth) / lane;
+        ZoomSlider.Value = Math.Clamp(Math.Log(Zoom * factor) / Math.Log(MaxZoom), 0, 1);
+        TimelineScroll.UpdateLayout();
+        var newLane = Math.Max(1, Timeline.ActualWidth - TimelineView.LabelWidth - 12);
+        TimelineScroll.ScrollToHorizontalOffset(TimelineView.LabelWidth + ratio * newLane - screenX);
     }
+
+    private void FollowPlayhead()
+    {
+        var x = Timeline.XOf(Timeline.PositionMs) - TimelineScroll.HorizontalOffset;
+        if (x > TimelineScroll.ViewportWidth - 40 || x < TimelineView.LabelWidth)
+            TimelineScroll.ScrollToHorizontalOffset(Timeline.XOf(Timeline.PositionMs) - TimelineView.LabelWidth - 40);
+    }
+
+    private void OnTimelineScroll(object sender, ScrollChangedEventArgs e) =>
+        Timeline.SetViewport(e.HorizontalOffset, TimelineScroll.ActualWidth);
+
+    private void OnTimelineWheel(object sender, MouseWheelEventArgs e)
+    {
+        // Ctrl+scroll diurus timeline (zoom); Shift, atau tanpa gulir vertikal, menggeser ke samping.
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0 && TimelineScroll.ScrollableHeight > 0) return;
+        TimelineScroll.ScrollToHorizontalOffset(TimelineScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
+    private void OnResizeBottom(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e) =>
+        BottomTabs.Height = Math.Clamp(BottomTabs.Height - e.VerticalChange, 160, Math.Max(160, ActualHeight - 340));
 
     private void OnKickoff(object sender, RoutedEventArgs e)
     {

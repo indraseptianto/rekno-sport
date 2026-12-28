@@ -1,6 +1,6 @@
 namespace ReknoSport.Domain;
 
-public enum ShapeKind { Arrow, Line, Free, Circle, Highlight, Spotlight, Area, Formation, Lens, Text }
+public enum ShapeKind { Arrow, Line, Free, Circle, Highlight, Spotlight, Area, Formation, Lens, Text, Tag }
 
 /// <summary>Titik pada frame video, dinormalisasi 0-1.</summary>
 public sealed record FramePoint(double X, double Y);
