@@ -39,7 +39,7 @@ internal static class Ffmpeg
 
     /// <summary>Membuat gambar jadi untuk setiap frame beku pada klip. Dipanggil dari thread UI.</summary>
     public static async Task<List<ExportClip>> PrepareStillsAsync(
-        IReadOnlyList<ExportClip> clips, string folder, CancellationToken token = default)
+        IReadOnlyList<ExportClip> clips, string folder, CancellationToken token = default, bool layers = true)
     {
         if (clips.All(c => c.Item.Drawings.Count == 0)) return [.. clips];
         var path = Find();
@@ -50,15 +50,30 @@ internal static class Ffmpeg
         foreach (var clip in clips)
         {
             var stills = new Dictionary<Guid, string>();
+            var moving = new Dictionary<Guid, string>();
             foreach (var scene in clip.Item.Drawings)
             {
                 var name = Path.Combine(folder, $"{Guid.NewGuid():N}");
                 await exporter.GrabFrameAsync(clip.VideoPath, scene.TimeMs, name + "-frame.png", token);
-                var composed = DrawingRenderer.Compose(DrawingRenderer.Load(name + "-frame.png"), scene.Shapes);
+                var frame = DrawingRenderer.Load(name + "-frame.png");
+                var composed = DrawingRenderer.Compose(frame, scene.Shapes);
                 DrawingRenderer.SavePng(composed, name + ".png");
                 stills[scene.Id] = name + ".png";
+                if (!layers || !scene.Follows) continue;
+                Directory.CreateDirectory(name);
+                for (var i = 0; i * Follow.StepMs <= scene.FollowMs; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var offset = i * Follow.StepMs;
+                    var layer = DrawingRenderer.Layer(frame.PixelWidth, frame.PixelHeight,
+                        Follow.At(scene, offset), Follow.Trails(scene, offset));
+                    DrawingRenderer.SavePng(layer, Path.Combine(name, $"f{i:00000}.png"));
+                    // Beri jeda agar tampilan tetap merespons.
+                    await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                }
+                moving[scene.Id] = name;
             }
-            result.Add(clip with { Stills = stills });
+            result.Add(clip with { Stills = stills, Layers = moving });
         }
         return result;
     }

@@ -22,10 +22,18 @@ public sealed record Scene
     public long TimeMs { get; init; }
     public long FreezeMs { get; init; } = 3_000;
     public IReadOnlyList<Shape> Shapes { get; init; } = [];
+    /// <summary>Lama video berjalan setelah frame beku dengan gambar mengikuti pemain; 0 = tidak.</summary>
+    public long FollowMs { get; init; }
+    /// <summary>Gambar jejak gerak pemain yang diikuti.</summary>
+    public bool Trail { get; init; }
+    /// <summary>Hasil pelacakan. Indeks mengacu ke Shapes, jadi dikosongkan bila bentuk diubah.</summary>
+    public IReadOnlyList<Track> Tracks { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Follows => FollowMs > 0 && Tracks.Count > 0;
 }
 
 /// <summary>Potongan pemutaran klip: video biasa, atau frame beku (Scene terisi).</summary>
-public sealed record Segment(long StartMs, long EndMs, Scene? Scene = null);
+public sealed record Segment(long StartMs, long EndMs, Scene? Scene = null, bool Follow = false);
 
 public static class Segments
 {
@@ -45,6 +53,13 @@ public static class Segments
                 cursor = scene.TimeMs;
             }
             result.Add(new(scene.TimeMs, scene.TimeMs + scene.FreezeMs, scene));
+            if (!scene.Follows) continue;
+            // Boleh melewati akhir klip, tapi berhenti saat gambar berikutnya mulai.
+            var next = scenes.Where(s => s.TimeMs > scene.TimeMs && s.TimeMs < endMs).Select(s => (long?)s.TimeMs).Min();
+            var until = Math.Min(scene.TimeMs + scene.FollowMs, next ?? long.MaxValue);
+            if (until - cursor < MinimumMs) continue;
+            result.Add(new(cursor, until, scene, Follow: true));
+            cursor = until;
         }
         if (endMs - cursor >= MinimumMs || result.Count == 0) result.Add(new(cursor, endMs));
         return result;

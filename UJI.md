@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.9.0
+# Panduan uji Rekno Sport 0.10.0
 
 ## Pasang
 
@@ -29,6 +29,15 @@ Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playl
 - [ ] Gambar di satu momen, lalu ekspor: posisi gambar sama dengan di editor?
 - [ ] Frame di editor sama dengan momen saat tombol Gambar ditekan?
 - [ ] Ekspor playlist panjang: berapa lama, suaranya sinkron?
+
+## C. Cincin mengikuti pemain (baru)
+
+- [ ] Data contoh: putar event "Gol": setelah berhenti, cincin bergerak bersama empat pemain
+- [ ] Rekaman asli: tandai event, jeda, `F2`, pakai **Formasi** di kaki 2-4 pemain, pilih **lalu ikuti pemain 5 dtk**, simpan
+- [ ] Tunggu "Pelacakan selesai", lalu putar. Cincin lepas dari pemain? Catat menit dan situasinya
+- [ ] Coba saat pemain saling silang dan saat kamera bergeser
+- [ ] Ekspor klip itu: gerak cincin sama dengan di aplikasi?
+- [ ] **Jejak gerak** dan ekspor 2160p
 
 ## Kalau ada masalah
 

@@ -2,7 +2,7 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.9.0: M1 (tagging), M2 (analisis), dan M3 (telestrasi, installer). Belum untuk dipakai produksi.
+**Status:** 0.10.0: M1 (tagging), M2 (analisis), M3 (telestrasi, installer), ditambah timeline baru, gambar yang bisa diseret, dan cincin yang mengikuti pemain. Belum untuk dipakai produksi.
 
 ## Mencoba tanpa build
 
@@ -30,7 +30,8 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
 3. **Tambah video** (bisa beberapa file), lalu tandai **Kickoff babak 1 / 2** di posisi kickoff.
 4. **Lineup** → starter, cadangan, menit masuk dan keluar.
 5. Tag lewat tombol di tab **Kode** (pilih tim dulu) atau hotkey. Lengkapi pemain, label, catatan, dan lokasi lapangan di tab **Detail**.
-6. **Gambar** (atau F2): jeda di momen dalam event, gambar di frame beku. Tampil di presentasi dan ekspor.
+6. **Gambar** (atau F2): jeda di momen dalam event, gambar di frame beku. Tampil di presentasi dan ekspor. Bentuk bisa diseret dengan **Pilih & seret**.
+   - **Lalu ikuti pemain**: setelah frame beku, video jalan lagi dan Cincin pemain, Formasi, Area, Spotlight, serta Lensa bergerak bersama pemain (tracker CSRT dari OpenCV). Label dan panah di dekatnya ikut. **Jejak gerak** menggambar jalur yang dilalui.
 7. Review di tab **Timeline** atau **Daftar event** (dengan filter).
 8. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
 9. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh) atau **Ekspor video**.
@@ -100,7 +101,8 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Satu database bersama untuk semua pertandingan, bukan satu file per proyek.
 - UI memakai code-behind, belum MVVM.
 - Ekspor memanggil `ffmpeg.exe`, bukan DLL FFmpeg.
-- Gambar hanya pada frame beku, dirender WPF (bukan SkiaSharp). Keyframe, animasi, dan perspektif masuk v1.1.
+- Pelacakan pemain mengikuti titik yang diklik, bukan deteksi pemain otomatis. Bisa lepas saat pemain tertutup, kamera berpindah (replay, zoom cepat), atau pemain sangat kecil; belum bisa dikoreksi per frame. Lensa hanya tampil di frame beku.
+- Gambar dirender WPF (bukan SkiaSharp). Keyframe manual dan perspektif lapangan belum ada.
 - Installer belum ditandatangani dan belum ada pembaruan otomatis.
 - Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
 - Belum ada: proxy video, bahasa Inggris, kalibrasi lapangan.

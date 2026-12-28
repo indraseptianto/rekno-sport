@@ -215,6 +215,7 @@
       <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual"
                     ScrubbingEnabled="True" Stretch="Uniform"
                     MediaOpened="OnMediaOpened" MediaFailed="OnMediaFailed"/>
+      <local:FollowOverlay x:Name="Moving"/>
       <StackPanel x:Name="EmptyVideo" HorizontalAlignment="Center" VerticalAlignment="Center">
         <TextBlock Text="Belum ada video pertandingan" Style="{StaticResource Heading}" FontSize="20"
                    HorizontalAlignment="Center"/>

@@ -13,6 +13,7 @@ public partial class PlayerWindow : Window
     private readonly string _stills = Ffmpeg.TempFolder();
     private readonly Queue<Scene> _freezes = new();
     private double _freezeLeftMs;
+    private Scene? _following;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly ExportOptions _caption = new() { OutputFolder = "", ShowNote = true };
     private int _index;
@@ -25,11 +26,19 @@ public partial class PlayerWindow : Window
         _clips = clips;
         InitializeComponent();
         _timer.Tick += (_, _) => Tick();
+        Moving.Source = () =>
+        {
+            if (_following is null || Still.Visibility == Visibility.Visible || Video.NaturalVideoWidth == 0) return null;
+            var offset = (long)Video.Position.TotalMilliseconds - _following.TimeMs;
+            return offset < 0 || offset > _following.FollowMs
+                ? null
+                : (_following, offset, new Size(Video.NaturalVideoWidth, Video.NaturalVideoHeight));
+        };
         Loaded += async (_, _) =>
         {
             try
             {
-                _clips = await Ffmpeg.PrepareStillsAsync(_clips, _stills);
+                _clips = await Ffmpeg.PrepareStillsAsync(_clips, _stills, layers: false);
             }
             catch (Exception ex)
             {
@@ -62,9 +71,12 @@ public partial class PlayerWindow : Window
             Still.Source = DrawingRenderer.Load(_clips[_index].Stills[scene.Id]);
             Still.Visibility = Visibility.Visible;
             _freezeLeftMs = scene.FreezeMs;
+            _following = scene.Follows ? scene : null;
             return;
         }
-        if (position < _clips[_index].Item.EndMs) return;
+        var end = _clips[_index].Item.EndMs;
+        if (_following is not null) end = Math.Max(end, _following.TimeMs + _following.FollowMs);
+        if (position < end) return;
         if (_index + 1 < _clips.Count) Go(_index + 1);
         else TogglePlay();
     }
@@ -75,6 +87,7 @@ public partial class PlayerWindow : Window
         var clip = _clips[_index];
         CaptionText.Text = $"{_index + 1}/{_clips.Count}  {VideoExporter.Overlay(clip.Item, _caption)}";
         _playing = true;
+        _following = null;
         Still.Visibility = Visibility.Collapsed;
         if (clip.VideoPath == _path && _ready)
         {
@@ -91,6 +104,7 @@ public partial class PlayerWindow : Window
     {
         Still.Visibility = Visibility.Collapsed;
         _freezes.Clear();
+        _following = null;
         var clip = _clips[_index];
         foreach (var scene in clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id)).OrderBy(d => d.TimeMs))
             _freezes.Enqueue(scene);

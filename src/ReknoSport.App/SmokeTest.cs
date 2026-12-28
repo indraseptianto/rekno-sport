@@ -140,6 +140,12 @@ internal static class SmokeTest
         Console.WriteLine($"Selisih rata-rata ekspor vs pratinjau: {difference:0.00}");
         if (difference > 8) throw new InvalidOperationException($"Ekspor berbeda dari pratinjau: {difference:0.00}");
         File.Copy(exported, Path.Combine(folder, "hasil-ekspor.png"), overwrite: true);
+
+        // Dua detik setelah video jalan lagi: cincin harus sudah berpindah bersama pemain.
+        var scene = gol.Drawings[0];
+        if (!scene.Follows) throw new InvalidOperationException("Data contoh tidak punya hasil pelacakan.");
+        Wait(exporter.GrabFrameAsync(output, scene.TimeMs - item.StartMs + scene.FreezeMs + 2_000,
+            Path.Combine(folder, "hasil-ikut.png"), default));
     }
 
     /// <summary>Selisih rata-rata per kanal warna pada ukuran pratinjau.</summary>

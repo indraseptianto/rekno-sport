@@ -10,6 +10,7 @@ using Microsoft.Win32;
 using ReknoSport.Data;
 using Match = ReknoSport.Domain.Match;
 using ReknoSport.Domain;
+using ReknoSport.Export;
 using ReknoSport.Interop;
 
 namespace ReknoSport.App;
@@ -55,6 +56,7 @@ public partial class MainWindow : Window
         _codes = library.LoadTemplate(match.Id);
         _session = new TaggingSession(library.LoadEvents(match.Id));
         InitializeComponent();
+        Moving.Source = MovingScene;
 
         ShowScoreboard();
 
@@ -362,7 +364,8 @@ public partial class MainWindow : Window
             row.Children.Add(edit);
             row.Children.Add(new TextBlock
             {
-                Text = $"{Format(scene.TimeMs)}, berhenti {scene.FreezeMs / 1000} dtk",
+                Text = $"{Format(scene.TimeMs)}, berhenti {scene.FreezeMs / 1000} dtk" +
+                       (scene.Follows ? $", ikut {scene.FollowMs / 1000} dtk" : ""),
                 VerticalAlignment = VerticalAlignment.Center
             });
             ScenePanel.Children.Add(row);
@@ -424,10 +427,12 @@ public partial class MainWindow : Window
             await Ffmpeg.Exporter(ffmpeg).GrabFrameAsync(_video.Path, scene.TimeMs, png, CancellationToken.None);
             var editor = new DrawWindow(DrawingRenderer.Load(png), scene) { Owner = this };
             if (editor.ShowDialog() != true) return;
-            _session.SetScene(eventId, editor.Result!);
+            var result = editor.Result!;
+            _session.SetScene(eventId, result);
             Persist();
             SelectEvent(eventId);
             SideTabs.SelectedIndex = 1;
+            await TrackAsync(ffmpeg, _video.Path, eventId, result);
         }
         catch (Exception ex)
         {
@@ -439,6 +444,48 @@ public partial class MainWindow : Window
             DrawButton.IsEnabled = true;
             Ffmpeg.TryDelete(folder);
         }
+    }
+
+    /// <summary>Melacak pemain yang diberi gambar, lalu menyimpan jalurnya di scene.</summary>
+    private async Task TrackAsync(string ffmpeg, string video, Guid eventId, Scene scene)
+    {
+        if (scene.FollowMs <= 0 || scene.Shapes.Count == 0) return;
+        if (!Follow.Anchors(scene.Shapes).Any())
+        {
+            StatusText.Text = "Gambar tersimpan. Supaya bisa mengikuti, pakai Cincin pemain, Formasi, atau Spotlight.";
+            return;
+        }
+        using var cancel = new CancellationTokenSource();
+        void Stop(object? sender, EventArgs e) => cancel.Cancel();
+        Closed += Stop;
+        try
+        {
+            var progress = new Progress<double>(p => StatusText.Text = $"Melacak pemain… {p:P0}");
+            var tracks = await new PlayerTracker(ffmpeg).TrackAsync(video, scene, progress, cancel.Token);
+            // Gambar bisa sudah dihapus atau diubah selama pelacakan.
+            var current = _session.Events.FirstOrDefault(x => x.Id == eventId)?.Drawings
+                .FirstOrDefault(s => s.Id == scene.Id);
+            if (!ReferenceEquals(current, scene)) return;
+            _session.SetScene(eventId, scene with { Tracks = tracks });
+            Persist();
+            StatusText.Text = "Pelacakan selesai. Putar dari momen gambar untuk melihat hasilnya.";
+            SeekTo(scene.TimeMs);
+        }
+        catch (OperationCanceledException) { /* jendela ditutup */ }
+        finally
+        {
+            Closed -= Stop;
+        }
+    }
+
+    /// <summary>Gambar bergerak yang berlaku pada posisi video sekarang.</summary>
+    private (Scene, long, Size)? MovingScene()
+    {
+        if (_video is null || Video.NaturalVideoWidth == 0) return null;
+        var now = NowMs;
+        var scene = _session.Events.Where(e => e.VideoId == _video.Id).SelectMany(e => e.Drawings)
+            .LastOrDefault(s => s.Follows && now >= s.TimeMs && now <= s.TimeMs + s.FollowMs);
+        return scene is null ? null : (scene, now - scene.TimeMs, new Size(Video.NaturalVideoWidth, Video.NaturalVideoHeight));
     }
 
     private void OnOpenData(object sender, RoutedEventArgs e)

@@ -16,7 +16,7 @@ public partial class ExportWindow : Window
         _name = name;
         InitializeComponent();
         CountText.Text = $"{clips.Count} klip dari \"{name}\"";
-        HeightBox.ItemsSource = new[] { 720, 1080 };
+        HeightBox.ItemsSource = new[] { 720, 1080, 2160 };
         HeightBox.SelectedIndex = 0;
         FolderBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Rekno Sport");
         FfmpegBox.Text = Ffmpeg.Find();

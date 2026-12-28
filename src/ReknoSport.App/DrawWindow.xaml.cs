@@ -94,6 +94,14 @@ public partial class DrawWindow : Window
         var seconds = new[] { 1, 2, 3, 5, 8, 10 };
         FreezeBox.ItemsSource = seconds;
         FreezeBox.SelectedItem = seconds.OrderBy(s => Math.Abs(s * 1000 - scene.FreezeMs)).First();
+
+        int[] follow = [0, 3, 5, 8, 12];
+        FollowBox.ItemsSource = follow.Select(s => s == 0 ? "Tidak" : $"{s} dtk").ToList();
+        // Gambar baru langsung mengikuti 5 detik; yang lama memakai pilihannya.
+        FollowBox.SelectedIndex = scene.Shapes.Count == 0
+            ? 2
+            : Array.IndexOf(follow, follow.OrderBy(s => Math.Abs(s * 1000 - scene.FollowMs)).First());
+        TrailBox.IsChecked = scene.Trail;
     }
 
     private void PickColor(string color)
@@ -133,7 +141,13 @@ public partial class DrawWindow : Window
     private void OnSave(object sender, RoutedEventArgs e)
     {
         Canvas.Finish();
-        Result = _scene with { Shapes = [.. Canvas.Shapes], FreezeMs = (int)FreezeBox.SelectedItem * 1000L };
+        int[] follow = [0, 3, 5, 8, 12];
+        Result = _scene with
+        {
+            Shapes = [.. Canvas.Shapes], FreezeMs = (int)FreezeBox.SelectedItem * 1000L,
+            FollowMs = follow[Math.Max(0, FollowBox.SelectedIndex)] * 1000L, Trail = TrailBox.IsChecked == true,
+            Tracks = []
+        };
         DialogResult = true;
     }
 

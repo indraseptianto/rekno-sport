@@ -5,6 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="OpenCvSharp4" Version="4.14.0.*" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.14.0.*" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\ReknoSport.Domain\ReknoSport.Domain.csproj" />
   </ItemGroup>
 </Project>

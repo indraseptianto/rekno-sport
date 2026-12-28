@@ -61,22 +61,21 @@ internal static class DemoData
             session.SetLabel(id, new EventLabel("Hasil", outcome));
             session.AddPoint(id, new PitchPoint(0.3 + number * 0.09, 0.25 + number % 3 * 0.2));
         }
-        // Satu contoh telestrasi pada gol.
-        session.SetScene(session.LastCreatedId!.Value, new Scene
+        // Satu contoh telestrasi pada gol: cincin di empat pemain, lalu mengikuti mereka.
+        var feet = new[] { 0, 3, 4, 6 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
+        var scene = new Scene
         {
-            TimeMs = 101_000,
+            TimeMs = 101_000, FollowMs = 4_000, Trail = true,
             Shapes =
             [
-                new Shape
-                {
-                    Kind = ShapeKind.Formation, Color = "#FFFFFF",
-                    Points = [new(0.30, 0.34), new(0.45, 0.52), new(0.62, 0.70), new(0.44, 0.84)]
-                },
-                new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(0.30, 0.24)], Text = "Candra" },
-                new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(0.44, 0.73)], Text = "Irfan" },
-                new Shape { Kind = ShapeKind.Arrow, Points = [new(0.64, 0.68), new(0.82, 0.46)] }
+                new Shape { Kind = ShapeKind.Formation, Color = "#FFFFFF", Points = feet },
+                new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(feet[0].X, feet[0].Y - 0.11)], Text = "Candra" },
+                new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(feet[2].X, feet[2].Y - 0.11)], Text = "Irfan" },
+                new Shape { Kind = ShapeKind.Arrow, Points = [feet[3], new(feet[3].X + 0.12, feet[3].Y - 0.18)] }
             ]
-        });
+        };
+        var tracks = await new PlayerTracker(path).TrackAsync(file, scene, null, token);
+        session.SetScene(session.LastCreatedId!.Value, scene with { Tracks = tracks });
         library.SaveEvents(match.Id, session.Events);
         return match;
     }

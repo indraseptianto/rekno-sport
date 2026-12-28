@@ -8,6 +8,8 @@ public sealed record ExportClip(PlaylistItem Item, string VideoPath)
 {
     /// <summary>Gambar jadi (frame + telestrasi) per ID scene. Scene tanpa gambar di sini dilewati.</summary>
     public IReadOnlyDictionary<Guid, string> Stills { get; init; } = new Dictionary<Guid, string>();
+    /// <summary>Folder lapisan transparan f00000.png, ... per ID scene yang mengikuti pemain.</summary>
+    public IReadOnlyDictionary<Guid, string> Layers { get; init; } = new Dictionary<Guid, string>();
 }
 
 public sealed record ExportOptions
@@ -124,7 +126,8 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
                 File.WriteAllText(Path.Combine(work, $"{i}.txt"), Overlay(clip.Item, options));
                 var part = Path.Combine(work, $"{i:0000}.mp4");
                 var segments = Segments.Build(clip.Item.StartMs, clip.Item.EndMs,
-                    clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id)));
+                    clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id))
+                        .Select(d => clip.Layers.ContainsKey(d.Id) ? d : d with { FollowMs = 0 }));
                 var pieces = new List<string>();
                 for (var n = 0; n < segments.Count; n++)
                 {
@@ -171,7 +174,8 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         }
 
         var length = Seconds(segment.EndMs - segment.StartMs);
-        var still = segment.Scene is null ? null : clip.Stills[segment.Scene.Id];
+        var still = segment.Scene is null || segment.Follow ? null : clip.Stills[segment.Scene.Id];
+        var layer = segment.Follow ? clip.Layers[segment.Scene!.Id] : null;
         var arguments = new List<string> { "-hide_banner", "-y" };
         if (still is null)
             arguments.AddRange(["-ss", Seconds(segment.StartMs), "-t", length, "-i", clip.VideoPath]);
@@ -180,11 +184,19 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
             arguments.AddRange(["-loop", "1", "-framerate", "30", "-t", length, "-i", still]);
             hasAudio = false; // frame beku tanpa suara
         }
+        if (layer is not null)
+            arguments.AddRange(["-framerate", (1000 / Follow.StepMs).ToString(CultureInfo.InvariantCulture),
+                "-i", Path.Combine(layer, "f%05d.png")]);
         if (!hasAudio) arguments.AddRange(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]);
+        // Lapisan dibuat pada ukuran frame asli, jadi ditumpuk sebelum diskalakan.
+        arguments.AddRange(layer is null
+            ? ["-map", "0:v:0", "-vf", filter]
+            : ["-filter_complex", $"[0:v]scale=iw*sar:ih,setsar=1[b];[b][1:v]overlay=eof_action=repeat,{filter}[v]",
+                "-map", "[v]"]);
         arguments.AddRange(
         [
-            "-map", "0:v:0", "-map", hasAudio ? "0:a:0" : "1:a:0", "-vf", filter,
-            "-c:v", encoder, "-b:v", height >= 1080 ? "8M" : "4M",
+            "-map", hasAudio ? "0:a:0" : layer is null ? "1:a:0" : "2:a:0",
+            "-c:v", encoder, "-b:v", height >= 2160 ? "35M" : height >= 1080 ? "8M" : "4M",
             "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "160k",
             "-shortest", "-t", length, output
         ]);
@@ -270,6 +282,14 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         ]);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         await CheckAsync(inputs, Path.GetTempPath(), token);
+    }
+
+    /// <summary>Posisi kaki pemain 0-9 di video contoh (dinormalisasi), sama dengan rumus di atas.</summary>
+    public static FramePoint SampleFeet(int player, double seconds)
+    {
+        var x = 120 + player * 95 + 90 * Math.Sin(seconds * (0.2 + player * 0.03) + player) + 14;
+        var y = 346 + (80 + player * 18) * Math.Cos(seconds * (0.15 + player * 0.02) + player * 2) + 28;
+        return new(x / 1280, y / 720);
     }
 
     private static string Seconds(long ms) => (ms / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);

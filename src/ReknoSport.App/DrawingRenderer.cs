@@ -12,11 +12,14 @@ internal static class DrawingRenderer
 {
     private const double LensZoom = 2.2;
 
-    public static void Draw(DrawingContext dc, IReadOnlyList<Shape> shapes, BitmapSource frame, Rect area)
+    /// <param name="frame">Null untuk lapisan transparan di atas video berjalan (lensa tidak digambar).</param>
+    public static void Draw(DrawingContext dc, IReadOnlyList<Shape> shapes, BitmapSource? frame, Rect area,
+        IReadOnlyList<Trail>? trails = null)
     {
         dc.PushClip(new RectangleGeometry(area));
-        dc.DrawImage(frame, area);
+        if (frame is not null) dc.DrawImage(frame, area);
         Spotlights(dc, shapes, area);
+        foreach (var trail in trails ?? []) DrawTrail(dc, trail, area);
         foreach (var shape in shapes) DrawShape(dc, shape, frame, area);
         dc.Pop();
     }
@@ -31,6 +34,28 @@ internal static class DrawingRenderer
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
+    }
+
+    /// <summary>Lapisan transparan berisi gambar saja, untuk ditumpuk ke video saat ekspor.</summary>
+    public static BitmapSource Layer(int width, int height, IReadOnlyList<Shape> shapes, IReadOnlyList<Trail> trails)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) Draw(dc, shapes, null, new Rect(0, 0, width, height), trails);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static void DrawTrail(DrawingContext dc, Trail trail, Rect area)
+    {
+        if (trail.Points.Count < 2) return;
+        var color = (Color)ColorConverter.ConvertFromString(trail.Color);
+        var pen = new Pen(Fill(color, 210), area.Height * 0.007)
+        {
+            DashStyle = new DashStyle([1.5, 1.5], 0), LineJoin = PenLineJoin.Round
+        };
+        dc.DrawGeometry(null, pen, Path_(trail.Points.Select(p => Map(p, area)).ToList(), closed: false));
     }
 
     public static void SavePng(BitmapSource image, string path)
@@ -74,7 +99,7 @@ internal static class DrawingRenderer
             new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(area), holes));
     }
 
-    private static void DrawShape(DrawingContext dc, Shape shape, BitmapSource frame, Rect area)
+    private static void DrawShape(DrawingContext dc, Shape shape, BitmapSource? frame, Rect area)
     {
         if (shape.Points.Count == 0) return;
         var color = ColorOf(shape);
@@ -127,7 +152,7 @@ internal static class DrawingRenderer
             case ShapeKind.Tag:
                 Tag(dc, color, shape, first, area);
                 break;
-            case ShapeKind.Lens:
+            case ShapeKind.Lens when frame is not null:
                 Lens(dc, pen, frame, area, shape.Points[0], first, Math.Max((last - first).Length, width * 6));
                 break;
             case ShapeKind.Text:

@@ -25,6 +25,9 @@
       <StackPanel Orientation="Horizontal">
         <TextBlock Text="Video berhenti selama" Margin="0,0,8,0"/>
         <ComboBox x:Name="FreezeBox" Width="80" ItemStringFormat="{}{0} dtk"/>
+        <TextBlock Text="lalu ikuti pemain" Margin="14,0,8,0"/>
+        <ComboBox x:Name="FollowBox" Width="86"/>
+        <CheckBox x:Name="TrailBox" Content="Jejak gerak" Margin="12,0,0,0" VerticalAlignment="Center"/>
         <TextBlock x:Name="HintText" Style="{StaticResource MutedText}" Margin="14,0,0,0"
                    TextTrimming="CharacterEllipsis"/>
       </StackPanel>
