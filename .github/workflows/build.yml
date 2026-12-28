@@ -5,6 +5,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write # untuk menerbitkan rilis dari main
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -97,3 +99,29 @@ jobs:
         with:
           name: tangkapan-layar
           path: ${{ runner.temp }}\smoke\*.png
+      - name: Terbitkan rilis
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = ([xml](Get-Content src\ReknoSport.App\ReknoSport.App.csproj)).Project.PropertyGroup.Version
+          $tag = "v$("$version".Trim())"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output "Rilis $tag sudah ada. Naikkan <Version> untuk menerbitkan rilis baru."
+            exit 0
+          }
+          @"
+          Pra-rilis untuk diuji, belum untuk produksi.
+
+          - **ReknoSport-Setup.exe**: installer
+          - **ReknoSport-Portable.zip**: tanpa pasang, ekstrak lalu jalankan
+          - **UJI.md**: panduan uji
+
+          Installer belum ditandatangani: bila SmartScreen muncul, pilih **More info → Run anyway**.
+          FFmpeg (build LGPL dari BtbN/FFmpeg-Builds) sudah dibundel; lisensinya ada di folder ``ffmpeg``.
+          "@ | Set-Content "$env:RUNNER_TEMP\catatan.md"
+          gh release create $tag unduhan\ReknoSport-Setup.exe unduhan\ReknoSport-Portable.zip unduhan\UJI.md --target $env:GITHUB_SHA --title "Rekno Sport $version" --notes-file "$env:RUNNER_TEMP\catatan.md" --prerelease
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Output "Rilis $tag terbit."

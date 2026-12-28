@@ -6,7 +6,7 @@ Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi 
 
 ## Mencoba tanpa build
 
-Buka tab **Actions** di GitHub → build `main` terbaru → unduh **rekno-sport-installer** atau **rekno-sport-portable**. Keduanya sudah membawa FFmpeg dan [UJI.md](UJI.md) (panduan uji).
+Unduh installer atau versi portabel dari halaman [Releases](https://github.com/indraseptianto/rekno-sport/releases). Keduanya sudah membawa FFmpeg. Panduan uji ada di [UJI.md](UJI.md).
 
 ## Menjalankan
 
