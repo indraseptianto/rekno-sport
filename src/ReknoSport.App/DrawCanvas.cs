@@ -49,7 +49,7 @@ public sealed class DrawCanvas : FrameworkElement
     /// <summary>Area dan formasi yang belum ditutup ikut disimpan.</summary>
     public void Finish()
     {
-        if (_draft is { Kind: ShapeKind.Area or ShapeKind.Formation or ShapeKind.Unit })
+        if (_draft is not null && IsMulti(_draft.Kind))
         {
             var points = _draft.Points.Take(_draft.Points.Count - 1).ToList();
             if (points.Count > 1) Add(_draft with { Points = points });
@@ -131,7 +131,10 @@ public sealed class DrawCanvas : FrameworkElement
         return new(Math.Clamp((p.X - area.X) / area.Width, 0, 1), Math.Clamp((p.Y - area.Y) / area.Height, 0, 1));
     }
 
-    private bool Multi => Tool is ShapeKind.Area or ShapeKind.Formation or ShapeKind.Unit;
+    private static bool IsMulti(ShapeKind kind) => kind is ShapeKind.Area or ShapeKind.Formation or ShapeKind.Unit
+        or ShapeKind.ZoneSolid or ShapeKind.ZoneStripes;
+
+    private bool Multi => IsMulti(Tool);
 
     private Shape New(FramePoint point) =>
         new() { Kind = Tool, Color = Color, Size = Thickness, Points = [point, point] };
@@ -150,7 +153,7 @@ public sealed class DrawCanvas : FrameworkElement
                 CaptureMouse();
             }
         }
-        else if (Tool is ShapeKind.Text or ShapeKind.Tag)
+        else if (Tool is ShapeKind.Text or ShapeKind.Tag or ShapeKind.Caption)
         {
             if (Label.Trim().Length > 0) Add(New(point) with { Points = [point], Text = Label.Trim() });
         }
@@ -160,9 +163,9 @@ public sealed class DrawCanvas : FrameworkElement
             else if (e.ClickCount > 1) Finish();
             else _draft = _draft with { Points = [.. _draft.Points.Take(_draft.Points.Count - 1), point, point] };
         }
-        else
+        else if (Tool != ShapeKind.GroundText || Label.Trim().Length > 0)
         {
-            _draft = New(point);
+            _draft = New(point) with { Text = Tool == ShapeKind.GroundText ? Label.Trim() : "" };
             CaptureMouse();
         }
         InvalidateVisual();
@@ -208,7 +211,8 @@ public sealed class DrawCanvas : FrameworkElement
         if (_draft is null || Multi) return;
         // Klik tanpa seret tidak membuat bentuk, kecuali cincin, cakram, sorot, dan lensa yang punya ukuran minimum.
         var moved = _draft.Points[0] != _draft.Points[^1];
-        if (moved || _draft.Kind is ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam or ShapeKind.Lens) Add(_draft);
+        if (moved || _draft.Kind is ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam
+                or ShapeKind.Glow or ShapeKind.Lens) Add(_draft);
         _draft = null;
         ReleaseMouseCapture();
         InvalidateVisual();

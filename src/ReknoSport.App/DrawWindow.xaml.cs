@@ -10,7 +10,8 @@ namespace ReknoSport.App;
 
 public partial class DrawWindow : Window
 {
-    private const string White = "#FFFFFF", Yellow = "#FFC53D", Red = "#EF4444", Blue = "#3B82F6";
+    private const string White = "#FFFFFF", Yellow = "#FFC53D", Red = "#EF4444", Blue = "#3B82F6",
+        Green = "#22C55E", Black = "#111111";
 
     private static readonly (string Group, (ShapeKind Kind, string Name, string Color, string Hint)[] Tools)[] Groups =
     [
@@ -20,12 +21,14 @@ public partial class DrawWindow : Window
             (ShapeKind.Highlight, "Cincin", White, "Klik di kaki pemain, seret untuk memperbesar."),
             (ShapeKind.Beam, "Sorot cahaya", Red, "Klik di kaki pemain, seret untuk melebarkan."),
             (ShapeKind.Spotlight, "Spotlight", White, "Seret kotak di sekitar pemain; sisanya digelapkan."),
-            (ShapeKind.Tag, "Label nama", White, "Tulis nama di Isi teks, lalu klik di atas kepala pemain."),
+            (ShapeKind.Glow, "Sorot kaki", Green, "Klik di kaki pemain (mis. lawan), seret untuk melebarkan."),
             (ShapeKind.Lens, "Lensa", White, "Klik yang mau diperbesar, seret untuk ukuran.")
         ]),
         ("Antar pemain",
         [
-            (ShapeKind.Formation, "Formasi", Blue, "Klik di kaki tiap pemain, klik kanan untuk selesai."),
+            (ShapeKind.Formation, "Formasi", Blue, "Klik di kaki tiap pemain, klik kanan untuk selesai. Warna hitam untuk garis gelap."),
+            (ShapeKind.ZoneSolid, "Zona warna", Yellow, "Klik di kaki pemain di tiap sudut, klik kanan untuk selesai."),
+            (ShapeKind.ZoneStripes, "Zona arsir", White, "Klik di kaki pemain di tiap sudut, klik kanan untuk selesai."),
             (ShapeKind.Unit, "Zona pemain", Red, "Klik di kaki 3 pemain atau lebih, klik kanan untuk selesai.")
         ]),
         ("Gerak",
@@ -35,16 +38,22 @@ public partial class DrawWindow : Window
             (ShapeKind.Arrow, "Panah", White, "Seret dari asal ke tujuan."),
             (ShapeKind.Line, "Garis", White, "Seret untuk menarik garis.")
         ]),
+        ("Tulisan",
+        [
+            (ShapeKind.GroundText, "Teks lapangan", White, "Tulis di Isi teks, lalu seret garis alas tulisan di rumput."),
+            (ShapeKind.Caption, "Keterangan", White, "Tulis di Isi teks, lalu klik di bagian bawah gambar."),
+            (ShapeKind.Tag, "Label nama", White, "Tulis nama di Isi teks, lalu klik di atas kepala pemain."),
+            (ShapeKind.Text, "Teks", White, "Tulis isi teks, lalu klik di gambar.")
+        ]),
         ("Bebas",
         [
             (ShapeKind.Free, "Coret", Yellow, "Seret untuk mencoret."),
             (ShapeKind.Circle, "Lingkaran", Yellow, "Seret dari sudut ke sudut."),
-            (ShapeKind.Area, "Area", Yellow, "Klik tiap sudut, klik kanan untuk selesai."),
-            (ShapeKind.Text, "Teks", White, "Tulis isi teks, lalu klik di gambar.")
+            (ShapeKind.Area, "Area", Yellow, "Klik tiap sudut, klik kanan untuk selesai.")
         ])
     ];
 
-    private static readonly string[] Colors = [White, Yellow, Red, Blue, "#22C55E"];
+    private static readonly string[] Colors = [White, Yellow, Red, Blue, Green, Black];
     private static readonly int[] FollowSeconds = [0, 3, 5, 8, 12];
 
     private readonly Scene _scene;

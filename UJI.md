@@ -46,6 +46,13 @@ Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playl
 - [ ] **Di belakang pemain**: kaki dan badan pemain tampil di atas grafis? Catat bila ada bagian yang bocor
 - [ ] **Animasi masuk**: cek di **Presentasi** dan hasil ekspor
 
+## E. Zona dan tulisan (baru)
+
+- [ ] **Zona warna** dan **Zona arsir** di 3-6 pemain: bentuk dan arsirannya rapi?
+- [ ] **Teks lapangan**: isi teks, seret garis alas sejajar garis lapangan
+- [ ] **Keterangan** di bagian bawah, **Sorot kaki** di pemain lawan
+- [ ] Zona dengan **lalu ikuti pemain**: tiap sudut ikut pemainnya?
+
 ## Kalau ada masalah
 
 Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder data**).

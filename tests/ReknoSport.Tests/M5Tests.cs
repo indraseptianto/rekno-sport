@@ -145,3 +145,24 @@ public class EffectTests
         Assert.Equal([(0, 0), (0, 1), (0, 2), (1, 0)], anchors);
     }
 }
+
+public class ZoneTests
+{
+    [Fact]
+    public void Sudut_zona_dilacak_dan_keterangan_tetap_di_layar()
+    {
+        var scene = new Scene
+        {
+            Shapes =
+            [
+                new Shape { Kind = ShapeKind.ZoneStripes, Points = [new(0.2, 0.5), new(0.4, 0.5), new(0.3, 0.7)] },
+                new Shape { Kind = ShapeKind.Caption, Points = [new(0.2, 0.5)], Text = "3-box-3" }
+            ],
+            Tracks = [new Track(0, 0, [new(0.2, 0.5), new(0.3, 0.5)])]
+        };
+        Assert.Equal(3, Follow.Anchors(scene.Shapes).Count());
+        var moved = Follow.At(scene, Follow.StepMs);
+        Assert.Equal(0.3, moved[0].Points[0].X, 6);
+        Assert.Equal(new FramePoint(0.2, 0.5), moved[1].Points[0]);
+    }
+}

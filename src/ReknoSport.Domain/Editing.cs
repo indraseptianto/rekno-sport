@@ -20,12 +20,13 @@ public static class ShapeEditing
             // Coretan bebas dan cincin/lensa (titik pusat) hanya dipindah utuh.
             if (shape.Kind != ShapeKind.Free)
             {
-                var first = shape.Kind is ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam or ShapeKind.Lens
-                    or ShapeKind.Text or ShapeKind.Tag ? 1 : 0;
+                var first = shape.Kind is ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam or ShapeKind.Glow
+                    or ShapeKind.Lens or ShapeKind.Caption or ShapeKind.Text or ShapeKind.Tag ? 1 : 0;
                 for (var p = first; p < points.Count; p++)
                 {
                     // Cincin formasi lebih besar dari titik biasa.
-                    var reach = shape.Kind is ShapeKind.Formation or ShapeKind.Unit ? height * 0.045 : grab;
+                    var reach = shape.Kind is ShapeKind.Formation or ShapeKind.Unit or ShapeKind.ZoneSolid or ShapeKind.ZoneStripes
+                        ? height * 0.045 : grab;
                     if (Distance(x, y, points[p].X, points[p].Y) <= reach) return new(i, p);
                 }
             }
@@ -57,7 +58,7 @@ public static class ShapeEditing
             case ShapeKind.Circle or ShapeKind.Spotlight when p.Count > 1:
                 return InEllipse(x, y, (p[0].X + p[1].X) / 2, (p[0].Y + p[1].Y) / 2,
                     Math.Abs(p[1].X - p[0].X) / 2 + grab / 2, Math.Abs(p[1].Y - p[0].Y) / 2 + grab / 2);
-            case ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam when p.Count > 1:
+            case ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam or ShapeKind.Glow when p.Count > 1:
                 var r = Math.Max(Distance(p[0].X, p[0].Y, p[1].X, p[1].Y), height * 0.03);
                 return InEllipse(x, y, p[0].X, p[0].Y, r + grab / 2, r * 0.38 + grab / 2);
             case ShapeKind.Lens when p.Count > 1:
@@ -70,7 +71,12 @@ public static class ShapeEditing
                 var left = shape.Kind == ShapeKind.Tag ? p[0].X - textWidth / 2 - size : p[0].X - grab / 2;
                 var top = shape.Kind == ShapeKind.Tag ? p[0].Y - size : p[0].Y - grab / 2;
                 return x >= left && x <= left + textWidth + 2 * size && y >= top && y <= top + size * 2;
-            case ShapeKind.Area or ShapeKind.Unit when p.Count > 2:
+            case ShapeKind.Caption:
+                var half = Math.Max(1, shape.Text.Length) * height * (0.018 + 0.004 * shape.Size) * 0.3 + grab;
+                return Math.Abs(x - p[0].X) <= half && Math.Abs(y - p[0].Y) <= height * 0.035;
+            case ShapeKind.GroundText:
+                return NearPath(x, y, p, height * 0.045, closed: false);
+            case ShapeKind.Area or ShapeKind.Unit or ShapeKind.ZoneSolid or ShapeKind.ZoneStripes when p.Count > 2:
                 return InPolygon(x, y, p) || NearPath(x, y, p, grab / 2, closed: true);
             default:
                 return NearPath(x, y, p, grab / 2, closed: false);

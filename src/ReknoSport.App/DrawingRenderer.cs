@@ -40,7 +40,7 @@ internal static class DrawingRenderer
         dc.Pop();
     }
 
-    private static bool OnTop(ShapeKind kind) => kind is ShapeKind.Tag or ShapeKind.Text or ShapeKind.Lens;
+    private static bool OnTop(ShapeKind kind) => kind is ShapeKind.Tag or ShapeKind.Text or ShapeKind.Lens or ShapeKind.Caption;
 
     // Grafis lapangan pada ukuran frame, lalu dilubangi di tempat pemain berdiri.
     private static BitmapSource Keyed(IReadOnlyList<Shape> shapes, BitmapSource frame, Action<DrawingContext, Rect> ground)
@@ -228,6 +228,22 @@ internal static class DrawingRenderer
                 foreach (var point in points)
                     Marker(dc, color, point, area.Height * (0.02 + 0.006 * shape.Size) * grow, area);
                 break;
+            case ShapeKind.ZoneSolid:
+            case ShapeKind.ZoneStripes:
+                Zone(dc, color, points, width, area, grow, shape.Kind == ShapeKind.ZoneStripes);
+                break;
+            case ShapeKind.Glow:
+                var radius = Radius(0.05);
+                dc.DrawEllipse(new RadialGradientBrush(
+                    Color.FromArgb(230, color.R, color.G, color.B), Color.FromArgb(0, color.R, color.G, color.B)),
+                    null, first, radius * 1.4, radius * 0.55);
+                break;
+            case ShapeKind.GroundText:
+                GroundText(dc, color, shape, first, last, area, grow);
+                break;
+            case ShapeKind.Caption:
+                Caption(dc, color, shape, first, area);
+                break;
             case ShapeKind.Unit:
                 Unit(dc, color, points, width, area, grow);
                 break;
@@ -314,6 +330,74 @@ internal static class DrawingRenderer
         dc.DrawGeometry(Fill(Colors.Black, 110), null, Path_(outline.Select(p => p + shadow).ToList(), closed: true));
         dc.DrawGeometry(new SolidColorBrush(color), new Pen(Fill(Colors.White, 90), area.Height * 0.0015),
             Path_(outline, closed: true));
+    }
+
+    // Bidang antar pemain: blok warna bergaris gelap, atau arsiran bergaris putih.
+    private static void Zone(DrawingContext dc, Color color, List<Point> points, double width, Rect area,
+        double grow, bool striped)
+    {
+        var edge = striped ? Brushes.White : Fill(Color.FromRgb(17, 17, 17), 255);
+        if (points.Count > 2)
+        {
+            var shape = Path_(points, closed: true);
+            dc.PushOpacity(grow);
+            dc.DrawGeometry(Fill(color, striped ? (byte)35 : (byte)165), null, shape);
+            if (striped)
+            {
+                dc.PushClip(shape);
+                var bounds = shape.Bounds;
+                var stripe = new Pen(Fill(color, 120), area.Height * 0.006);
+                var gap = area.Height * 0.02;
+                for (var x = bounds.Left - bounds.Height; x < bounds.Right; x += gap)
+                    dc.DrawLine(stripe, new Point(x, bounds.Bottom), new Point(x + bounds.Height, bounds.Top));
+                dc.Pop();
+            }
+            dc.Pop();
+        }
+        if (points.Count > 1)
+        {
+            var path = points.Count > 2 ? [.. points, points[0]] : points;
+            dc.DrawGeometry(null, Rounded(edge, width * 1.2), Path_(Partial(path, grow), closed: false));
+        }
+        var marker = striped ? Color.FromRgb(255, 255, 255) : Color.FromRgb(59, 130, 246);
+        foreach (var point in points)
+            Marker(dc, marker, point, area.Height * 0.03 * grow, area);
+    }
+
+    // Tulisan yang rebah di lapangan, sepanjang garis yang ditarik.
+    private static void GroundText(DrawingContext dc, Color color, Shape shape, Point from, Point to, Rect area,
+        double grow)
+    {
+        var direction = to - from;
+        if (direction.Length < area.Height * 0.05) direction = new Vector(area.Height * 0.4, 0);
+        // Selalu terbaca dari kiri ke kanan.
+        if (direction.X < 0) (from, direction) = (from + direction, -direction);
+        var length = direction.Length;
+        direction.Normalize();
+        var typeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+        FormattedText Text(double size) => new(shape.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            typeface, size, new SolidColorBrush(color), 1.0);
+        var probe = Text(100);
+        var text = Text(Math.Clamp(100 * length / Math.Max(1, probe.Width), area.Height * 0.02, area.Height * 0.16));
+
+        dc.PushOpacity(grow);
+        dc.PushTransform(new MatrixTransform(direction.X, direction.Y, -0.32, 0.68, from.X, from.Y));
+        dc.DrawText(text, new Point(0, -text.Baseline));
+        dc.Pop();
+        dc.Pop();
+    }
+
+    // Keterangan di atas layar: kotak gelap dengan teks, berpusat di titiknya.
+    private static void Caption(DrawingContext dc, Color color, Shape shape, Point center, Rect area)
+    {
+        var text = new FormattedText(shape.Text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal),
+            area.Height * (0.026 + 0.006 * shape.Size), new SolidColorBrush(color), 1.0);
+        var pad = area.Height * 0.016;
+        var box = new Rect(center.X - text.Width / 2 - pad * 1.4, center.Y - text.Height / 2 - pad * 0.6,
+            text.Width + pad * 2.8, text.Height + pad * 1.2);
+        dc.DrawRoundedRectangle(Fill(Colors.Black, 190), null, box, pad * 0.4, pad * 0.4);
+        dc.DrawText(text, new Point(center.X - text.Width / 2, center.Y - text.Height / 2));
     }
 
     // Zona beberapa pemain: bidang tembus pandang, garis putih, dan cakram bertepi putus-putus.

@@ -111,7 +111,6 @@ internal static class SmokeTest
         Capture(new DrawWindow(frame, every), folder, "gambar");
 
         // Semua efek baru sekaligus di atas frame, lengkap dan di tengah animasi.
-        var feet = new[] { 0, 3, 4, 5, 6, 7, 8, 9 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
         FramePoint Near(int i, double dx, double dy) => new(feet[i].X + dx, feet[i].Y + dy);
         List<Shape> effects =
         [
@@ -127,6 +126,21 @@ internal static class SmokeTest
         DrawingRenderer.SavePng(DrawingRenderer.Compose(frame, effects, true, 0.25),
             Path.Combine(folder, "efek-animasi.png"));
         Capture(new DrawWindow(frame, gol.Drawings[0]), folder, "gambar-seret");
+
+        // Zona, sorot kaki, teks lapangan, dan keterangan.
+        var feet = new[] { 0, 3, 4, 5, 6, 7, 8, 9 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
+        List<Shape> zones =
+        [
+            new() { Kind = ShapeKind.ZoneSolid, Color = "#FFC53D", Points = [feet[0], feet[1], feet[2]] },
+            new() { Kind = ShapeKind.ZoneStripes, Color = "#FFFFFF", Points = [feet[3], feet[4], feet[7], feet[6]] },
+            new() { Kind = ShapeKind.Glow, Color = "#22C55E", Points = [feet[5], feet[5]] },
+            new() { Kind = ShapeKind.GroundText, Color = "#FFFFFF", Text = "5v4 In Build Up",
+                Points = [new(0.12, 0.93), new(0.55, 0.84)] },
+            new() { Kind = ShapeKind.Caption, Color = "#FFFFFF", Text = "Attacking system: 3-box-3",
+                Points = [new(0.72, 0.92)] }
+        ];
+        DrawingRenderer.SavePng(DrawingRenderer.Compose(frame, zones, behindPlayers: true),
+            Path.Combine(folder, "zona.png"));
 
         // Timeline dengan strip gambar, klip terpilih, dan zoom.
         var editing = new MainWindow(library, match);
