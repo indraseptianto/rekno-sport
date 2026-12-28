@@ -21,15 +21,18 @@ public static class Follow
         {
             var shape = shapes[i];
             if (shape.Points.Count == 0) continue;
-            if (shape.Kind is ShapeKind.Formation or ShapeKind.Area)
+            if (EachPoint(shape.Kind))
                 for (var p = 0; p < shape.Points.Count; p++)
                     yield return (i, p);
-            else if (shape.Kind is ShapeKind.Highlight or ShapeKind.Lens)
+            else if (shape.Kind is ShapeKind.Highlight or ShapeKind.Lens or ShapeKind.Disc or ShapeKind.Beam)
                 yield return (i, 0);
             else if (shape.Kind is ShapeKind.Spotlight or ShapeKind.Circle && shape.Points.Count > 1)
                 yield return (i, -1);
         }
     }
+
+    // Bentuk yang tiap titiknya adalah seorang pemain.
+    private static bool EachPoint(ShapeKind kind) => kind is ShapeKind.Formation or ShapeKind.Area or ShapeKind.Unit;
 
     public static FramePoint Anchor(Shape shape, int point) => point >= 0
         ? shape.Points[point]
@@ -67,7 +70,7 @@ public static class Follow
         {
             var own = moves.Where(m => m.Shape == i).ToList();
             IReadOnlyList<FramePoint> points;
-            if (shape.Kind is ShapeKind.Formation or ShapeKind.Area)
+            if (EachPoint(shape.Kind))
                 points = shape.Points.Select((p, n) =>
                     own.Where(m => m.Point == n).Select(m => new FramePoint(p.X + m.Dx, p.Y + m.Dy))
                         .FirstOrDefault() ?? p).ToList();

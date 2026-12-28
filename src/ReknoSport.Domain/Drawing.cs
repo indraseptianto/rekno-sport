@@ -1,6 +1,6 @@
 namespace ReknoSport.Domain;
 
-public enum ShapeKind { Arrow, Line, Free, Circle, Highlight, Spotlight, Area, Formation, Lens, Text, Tag }
+public enum ShapeKind { Arrow, Line, Free, Circle, Highlight, Spotlight, Area, Formation, Lens, Text, Tag, Disc, Beam, Run, BlockArrow, Unit }
 
 /// <summary>Titik pada frame video, dinormalisasi 0-1.</summary>
 public sealed record FramePoint(double X, double Y);
@@ -22,6 +22,10 @@ public sealed record Scene
     public long TimeMs { get; init; }
     public long FreezeMs { get; init; } = 3_000;
     public IReadOnlyList<Shape> Shapes { get; init; } = [];
+    /// <summary>Grafis lapangan tampil di bawah pemain, bukan menimpanya.</summary>
+    public bool BehindPlayers { get; init; }
+    /// <summary>Gambar muncul dengan animasi di awal frame beku.</summary>
+    public bool Animate { get; init; }
     /// <summary>Lama video berjalan setelah frame beku dengan gambar mengikuti pemain; 0 = tidak.</summary>
     public long FollowMs { get; init; }
     /// <summary>Gambar jejak gerak pemain yang diikuti.</summary>

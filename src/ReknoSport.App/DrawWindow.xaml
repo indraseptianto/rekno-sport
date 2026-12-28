@@ -6,7 +6,9 @@
         Title="Gambar" Width="1180" Height="760" MinWidth="820" MinHeight="520"
         WindowStartupLocation="CenterOwner" PreviewKeyDown="OnKeyDown">
   <DockPanel Margin="10">
-    <WrapPanel x:Name="ToolPanel" DockPanel.Dock="Top" Margin="0,0,0,4"/>
+    <ScrollViewer DockPanel.Dock="Left" VerticalScrollBarVisibility="Auto" Margin="0,0,10,0">
+      <StackPanel x:Name="ToolPanel" Width="232"/>
+    </ScrollViewer>
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
       <StackPanel x:Name="ColorPanel" Orientation="Horizontal" Margin="0,0,14,4"/>
       <TextBlock Text="Tebal" Style="{StaticResource MutedText}" Margin="0,0,6,4"/>
@@ -22,14 +24,18 @@
         <Button Content="Simpan gambar" Style="{StaticResource Primary}" Click="OnSave" Margin="0,0,6,0"/>
         <Button Content="Batal" IsCancel="True"/>
       </StackPanel>
-      <StackPanel Orientation="Horizontal">
-        <TextBlock Text="Video berhenti selama" Margin="0,0,8,0"/>
-        <ComboBox x:Name="FreezeBox" Width="80" ItemStringFormat="{}{0} dtk"/>
-        <TextBlock Text="lalu ikuti pemain" Margin="14,0,8,0"/>
-        <ComboBox x:Name="FollowBox" Width="86"/>
-        <CheckBox x:Name="TrailBox" Content="Jejak gerak" Margin="12,0,0,0" VerticalAlignment="Center"/>
-        <TextBlock x:Name="HintText" Style="{StaticResource MutedText}" Margin="14,0,0,0"
-                   TextTrimming="CharacterEllipsis"/>
+      <StackPanel>
+        <WrapPanel>
+          <TextBlock Text="Video berhenti" Margin="0,0,8,4"/>
+          <ComboBox x:Name="FreezeBox" Width="80" Margin="0,0,14,4" ItemStringFormat="{}{0} dtk"/>
+          <TextBlock Text="lalu ikuti pemain" Margin="0,0,8,4"/>
+          <ComboBox x:Name="FollowBox" Width="86" Margin="0,0,14,4"/>
+          <CheckBox x:Name="TrailBox" Content="Jejak gerak" Margin="0,0,14,4" VerticalAlignment="Center"/>
+          <CheckBox x:Name="BehindBox" Content="Di belakang pemain" Margin="0,0,14,4" VerticalAlignment="Center"
+                    Checked="OnBehindChanged" Unchecked="OnBehindChanged"/>
+          <CheckBox x:Name="AnimateBox" Content="Animasi masuk" Margin="0,0,0,4" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <TextBlock x:Name="HintText" Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
       </StackPanel>
     </DockPanel>
     <local:DrawCanvas x:Name="Canvas"/>

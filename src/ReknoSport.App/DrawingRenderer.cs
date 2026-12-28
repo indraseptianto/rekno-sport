@@ -13,39 +13,80 @@ internal static class DrawingRenderer
     private const double LensZoom = 2.2;
 
     /// <param name="frame">Null untuk lapisan transparan di atas video berjalan (lensa tidak digambar).</param>
+    /// <param name="progress">0-1 untuk animasi masuk.</param>
+    /// <param name="key">Frame untuk mengenali pemain, agar mereka tampil di atas grafis lapangan.</param>
     public static void Draw(DrawingContext dc, IReadOnlyList<Shape> shapes, BitmapSource? frame, Rect area,
-        IReadOnlyList<Trail>? trails = null)
+        IReadOnlyList<Trail>? trails = null, double progress = 1, BitmapSource? key = null)
     {
+        var eased = 1 - Math.Pow(1 - Math.Clamp(progress, 0, 1), 3);
         dc.PushClip(new RectangleGeometry(area));
         if (frame is not null) dc.DrawImage(frame, area);
+        dc.PushOpacity(eased);
         Spotlights(dc, shapes, area);
-        foreach (var trail in trails ?? []) DrawTrail(dc, trail, area);
-        foreach (var shape in shapes) DrawShape(dc, shape, frame, area);
+        dc.Pop();
+
+        void Ground(DrawingContext target, Rect bounds)
+        {
+            foreach (var trail in trails ?? []) DrawTrail(target, trail, bounds);
+            foreach (var shape in shapes.Where(s => !OnTop(s.Kind))) DrawShape(target, shape, frame, bounds, eased);
+        }
+
+        if (key is null) Ground(dc, area);
+        else dc.DrawImage(Keyed(shapes, key, Ground), area);
+
+        dc.PushOpacity(eased);
+        foreach (var shape in shapes.Where(s => OnTop(s.Kind))) DrawShape(dc, shape, frame, area, 1);
+        dc.Pop();
         dc.Pop();
     }
 
-    /// <summary>Frame beserta gambarnya pada ukuran asli frame.</summary>
-    public static BitmapSource Compose(BitmapSource frame, IReadOnlyList<Shape> shapes)
+    private static bool OnTop(ShapeKind kind) => kind is ShapeKind.Tag or ShapeKind.Text or ShapeKind.Lens;
+
+    // Grafis lapangan pada ukuran frame, lalu dilubangi di tempat pemain berdiri.
+    private static BitmapSource Keyed(IReadOnlyList<Shape> shapes, BitmapSource frame, Action<DrawingContext, Rect> ground)
     {
-        var area = new Rect(0, 0, frame.PixelWidth, frame.PixelHeight);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen()) Draw(dc, shapes, frame, area);
-        var bitmap = new RenderTargetBitmap(frame.PixelWidth, frame.PixelHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+        var (width, height) = (frame.PixelWidth, frame.PixelHeight);
+        var layer = Render(width, height, dc => ground(dc, new Rect(0, 0, width, height)));
+        var stride = width * 4;
+        var pixels = new byte[stride * height];
+        layer.CopyPixels(pixels, stride, 0);
+        var feet = Follow.Anchors(shapes).Select(a => Follow.Anchor(shapes[a.Shape], a.Point));
+        PlayerKey.Cut(Pixels(frame), pixels, width, height, feet);
+        var result = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+        result.Freeze();
+        return result;
     }
 
-    /// <summary>Lapisan transparan berisi gambar saja, untuk ditumpuk ke video saat ekspor.</summary>
-    public static BitmapSource Layer(int width, int height, IReadOnlyList<Shape> shapes, IReadOnlyList<Trail> trails)
+    // Disimpan per frame: editor menggambar ulang di tiap gerakan mouse.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, byte[]> FramePixels = new();
+
+    private static byte[] Pixels(BitmapSource frame) => FramePixels.GetValue(frame, source =>
+    {
+        var data = new byte[source.PixelWidth * source.PixelHeight * 4];
+        new FormatConvertedBitmap(source, PixelFormats.Bgr32, null, 0).CopyPixels(data, source.PixelWidth * 4, 0);
+        return data;
+    });
+
+    private static BitmapSource Render(int width, int height, Action<DrawingContext> draw)
     {
         var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen()) Draw(dc, shapes, null, new Rect(0, 0, width, height), trails);
+        using (var dc = visual.RenderOpen()) draw(dc);
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
     }
+
+    /// <summary>Frame beserta gambarnya pada ukuran asli frame.</summary>
+    public static BitmapSource Compose(BitmapSource frame, IReadOnlyList<Shape> shapes,
+        bool behindPlayers = false, double progress = 1) =>
+        Render(frame.PixelWidth, frame.PixelHeight, dc => Draw(dc, shapes, frame,
+            new Rect(0, 0, frame.PixelWidth, frame.PixelHeight), null, progress, behindPlayers ? frame : null));
+
+    /// <summary>Lapisan transparan berisi gambar saja, untuk ditumpuk ke video saat ekspor.</summary>
+    public static BitmapSource Layer(int width, int height, IReadOnlyList<Shape> shapes, IReadOnlyList<Trail> trails,
+        BitmapSource? key = null) =>
+        Render(width, height, dc => Draw(dc, shapes, null, new Rect(0, 0, width, height), trails, 1, key));
 
     private static void DrawTrail(DrawingContext dc, Trail trail, Rect area)
     {
@@ -99,55 +140,96 @@ internal static class DrawingRenderer
             new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(area), holes));
     }
 
-    private static void DrawShape(DrawingContext dc, Shape shape, BitmapSource? frame, Rect area)
+    private static Pen Rounded(Brush brush, double width) => new(brush, width)
     {
-        if (shape.Points.Count == 0) return;
+        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
+    };
+
+    // Sebagian jalur, untuk animasi garis yang memanjang.
+    private static List<Point> Partial(List<Point> points, double fraction)
+    {
+        if (fraction >= 1 || points.Count < 2) return points;
+        var left = fraction * points.Zip(points.Skip(1), (a, b) => (b - a).Length).Sum();
+        var result = new List<Point> { points[0] };
+        for (var i = 1; i < points.Count; i++)
+        {
+            var step = points[i] - points[i - 1];
+            if (step.Length >= left)
+            {
+                if (step.Length > 0) result.Add(points[i - 1] + step * (left / step.Length));
+                break;
+            }
+            left -= step.Length;
+            result.Add(points[i]);
+        }
+        return result.Count > 1 ? result : [points[0], points[0]];
+    }
+
+    private static void DrawShape(DrawingContext dc, Shape shape, BitmapSource? frame, Rect area, double grow)
+    {
+        if (shape.Points.Count == 0 || grow <= 0) return;
         var color = ColorOf(shape);
         var width = area.Height * 0.004 * shape.Size;
-        var pen = new Pen(new SolidColorBrush(color), width)
-        {
-            StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
-        };
+        var pen = Rounded(new SolidColorBrush(color), width);
         var points = shape.Points.Select(p => Map(p, area)).ToList();
         var first = points[0];
         var last = points[^1];
+        var tip = first + (last - first) * grow;
+        // Jari-jari dari seretan, dengan ukuran minimum.
+        double Radius(double minimum) => Math.Max((last - first).Length, area.Height * minimum) * grow;
 
         switch (shape.Kind)
         {
             case ShapeKind.Line:
             case ShapeKind.Free:
-                dc.DrawGeometry(null, pen, Path_(points, closed: false));
+                dc.DrawGeometry(null, pen, Path_(Partial(points, grow), closed: false));
                 break;
             case ShapeKind.Arrow:
-                Arrow(dc, pen, first, last, width);
+                Arrow(dc, pen, first, tip, width);
+                break;
+            case ShapeKind.Run:
+                var dashed = new Pen(pen.Brush, width * 1.2) { DashStyle = new DashStyle([2.6, 1.6], 0) };
+                Arrow(dc, dashed, first, tip, width * 1.2);
+                break;
+            case ShapeKind.BlockArrow:
+                BlockArrow(dc, color, first, tip, width, area);
                 break;
             case ShapeKind.Circle:
-                var box = new Rect(first, last);
-                dc.DrawEllipse(null, pen, Center(box), box.Width / 2, box.Height / 2);
+            case ShapeKind.Area:
+                dc.PushOpacity(grow);
+                if (shape.Kind == ShapeKind.Area)
+                    dc.DrawGeometry(Fill(color, 60), pen, Path_(points, closed: true));
+                else
+                {
+                    var box = new Rect(first, last);
+                    dc.DrawEllipse(null, pen, Center(box), box.Width / 2, box.Height / 2);
+                }
+                dc.Pop();
                 break;
             case ShapeKind.Highlight:
                 // Cincin di kaki pemain: pusat di titik pertama.
-                Ring(dc, color, first, Math.Max((last - first).Length, area.Height * 0.03), area);
+                Ring(dc, color, first, Radius(0.03), area);
                 break;
-            case ShapeKind.Area:
-                dc.DrawGeometry(Fill(color, 60), pen, Path_(points, closed: true));
+            case ShapeKind.Disc:
+                Disc(dc, color, first, Radius(0.045), area, grow);
+                break;
+            case ShapeKind.Beam:
+                Beam(dc, color, first, Radius(0.04), area, grow);
                 break;
             case ShapeKind.Formation:
-                // Garis penghubung bertepi hitam, lalu cincin di tiap pemain.
+                // Garis penghubung berpendar, lalu penanda di tiap pemain.
                 if (points.Count > 1)
                 {
-                    var link = Path_(points, closed: false);
-                    var edge = new Pen(Brushes.Black, width * 2)
-                    {
-                        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
-                    };
-                    dc.DrawGeometry(null, edge, link);
-                    dc.DrawGeometry(null, new Pen(pen.Brush, width * 1.2)
-                    {
-                        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
-                    }, link);
+                    var link = Path_(Partial(points, grow), closed: false);
+                    dc.DrawGeometry(null, Rounded(Fill(color, 70), width * 3.2), link);
+                    dc.DrawGeometry(null, Rounded(new SolidColorBrush(color), width * 1.3), link);
+                    dc.DrawGeometry(null, Rounded(Fill(Colors.White, 150), width * 0.35), link);
                 }
-                foreach (var point in points) Ring(dc, color, point, area.Height * (0.032 + 0.007 * shape.Size), area);
+                foreach (var point in points)
+                    Marker(dc, color, point, area.Height * (0.02 + 0.006 * shape.Size) * grow, area);
+                break;
+            case ShapeKind.Unit:
+                Unit(dc, color, points, width, area, grow);
                 break;
             case ShapeKind.Tag:
                 Tag(dc, color, shape, first, area);
@@ -165,6 +247,97 @@ internal static class DrawingRenderer
                     new Rect(first.X - pad, first.Y - pad, text.Width + 2 * pad, text.Height + 2 * pad));
                 dc.DrawText(text, first);
                 break;
+        }
+    }
+
+    // Cincin putih berpendar dengan isi berwarna, gepeng seperti di tanah.
+    private static void Marker(DrawingContext dc, Color color, Point center, double radius, Rect area)
+    {
+        var flat = radius * 0.45;
+        var glow = new RadialGradientBrush(Color.FromArgb(190, 255, 255, 255), Color.FromArgb(0, 255, 255, 255));
+        dc.DrawEllipse(glow, null, center, radius * 1.8, flat * 2.1);
+        dc.DrawEllipse(Fill(color, 110), new Pen(Brushes.White, area.Height * 0.006), center, radius, flat);
+        dc.DrawEllipse(null, new Pen(new SolidColorBrush(color), area.Height * 0.0035), center, radius * 0.62, flat * 0.62);
+    }
+
+    // Cakram gelap bertepi dengan tiga titik yang berputar saat muncul.
+    private static void Disc(DrawingContext dc, Color color, Point center, double radius, Rect area, double grow)
+    {
+        var flat = radius * 0.4;
+        var stroke = area.Height * 0.006;
+        dc.DrawEllipse(Fill(Colors.Black, 80), null, center + new Vector(0, stroke), radius * 1.12, flat * 1.12);
+        dc.DrawEllipse(Fill(Colors.Black, 160), new Pen(new SolidColorBrush(color), stroke), center, radius, flat);
+        dc.DrawEllipse(null, new Pen(Fill(color, 130), stroke * 0.4), center, radius * 0.74, flat * 0.74);
+        for (var i = 0; i < 3; i++)
+        {
+            var angle = (90 + i * 120 + (1 - grow) * 240) * Math.PI / 180;
+            var at = center + new Vector(Math.Cos(angle) * radius, Math.Sin(angle) * flat);
+            dc.DrawEllipse(new SolidColorBrush(color), null, at, radius * 0.14, flat * 0.16);
+        }
+    }
+
+    // Sorot cahaya dari atas frame ke pemain, dengan cincin ganda di kakinya.
+    private static void Beam(DrawingContext dc, Color color, Point feet, double radius, Rect area, double grow)
+    {
+        var flat = radius * 0.4;
+        var bottom = area.Top + (feet.Y - area.Top) * grow;
+        var light = new LinearGradientBrush(
+            Color.FromArgb(25, 255, 255, 255), Color.FromArgb(125, 255, 255, 255), 90);
+        dc.DrawRectangle(light, null, new Rect(feet.X - radius, area.Top, radius * 2, Math.Max(0, bottom - area.Top)));
+        var stripe = new Pen(new LinearGradientBrush(
+            Color.FromArgb(30, color.R, color.G, color.B), Color.FromArgb(120, color.R, color.G, color.B), 90),
+            area.Height * 0.003);
+        for (var i = 0; i <= 6; i++)
+        {
+            var x = feet.X - radius + radius * i / 3;
+            dc.DrawLine(stripe, new Point(x, area.Top), new Point(x, bottom));
+        }
+        dc.DrawEllipse(null, new Pen(Brushes.White, area.Height * 0.007), feet, radius * grow, flat * grow);
+        dc.DrawEllipse(null, new Pen(Fill(Colors.White, 200), area.Height * 0.003), feet, radius * 1.25 * grow, flat * 1.25 * grow);
+    }
+
+    // Panah tebal melebar dengan bayangan, seperti dicat di lapangan.
+    private static void BlockArrow(DrawingContext dc, Color color, Point from, Point to, double width, Rect area)
+    {
+        var direction = to - from;
+        if (direction.Length < 1) return;
+        var head = Math.Min(width * 6, direction.Length * 0.5);
+        direction.Normalize();
+        var normal = new Vector(-direction.Y, direction.X);
+        var neck = to - direction * head;
+        List<Point> outline =
+        [
+            from + normal * width * 0.7, neck + normal * width * 1.4, neck + normal * head * 0.55, to,
+            neck - normal * head * 0.55, neck - normal * width * 1.4, from - normal * width * 0.7
+        ];
+        var shadow = new Vector(0, area.Height * 0.009);
+        dc.DrawGeometry(Fill(Colors.Black, 110), null, Path_(outline.Select(p => p + shadow).ToList(), closed: true));
+        dc.DrawGeometry(new SolidColorBrush(color), new Pen(Fill(Colors.White, 90), area.Height * 0.0015),
+            Path_(outline, closed: true));
+    }
+
+    // Zona beberapa pemain: bidang tembus pandang, garis putih, dan cakram bertepi putus-putus.
+    private static void Unit(DrawingContext dc, Color color, List<Point> points, double width, Rect area, double grow)
+    {
+        if (points.Count > 2)
+        {
+            dc.PushOpacity(grow);
+            dc.DrawGeometry(Fill(Color.FromRgb(20, 45, 30), 120), null, Path_(points, closed: true));
+            dc.Pop();
+        }
+        if (points.Count > 1)
+        {
+            var path = points.Count > 2 ? [.. points, points[0]] : points;
+            dc.DrawGeometry(null, Rounded(Brushes.White, width * 1.2), Path_(Partial(path, grow), closed: false));
+        }
+        var radius = area.Height * 0.033 * grow;
+        foreach (var point in points)
+        {
+            dc.DrawEllipse(Fill(Colors.Black, 90), null, point + new Vector(0, area.Height * 0.008), radius, radius * 0.45);
+            dc.DrawEllipse(Fill(Colors.Black, 230), new Pen(new SolidColorBrush(color), area.Height * 0.009)
+            {
+                DashStyle = new DashStyle([2.6, 0.9], 0)
+            }, point, radius, radius * 0.45);
         }
     }
 

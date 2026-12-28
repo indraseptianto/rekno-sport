@@ -395,19 +395,16 @@ public partial class MainWindow : Window
             ? selected
             // Yang terpendek paling spesifik (bukan rekaman penguasaan yang panjang).
             : _session.Events.Where(Covers).MinBy(x => x.EndMs - x.StartMs);
-        if (target is null)
-        {
-            StatusText.Text = "Tandai event dulu di momen ini (tombol kode), lalu klik Gambar.";
-            return;
-        }
-        var scene = target.Drawings.FirstOrDefault(s => Math.Abs(s.TimeMs - now) < 200) ?? new Scene { TimeMs = now };
-        await EditSceneAsync(target.Id, scene);
+        var scene = target?.Drawings.FirstOrDefault(s => Math.Abs(s.TimeMs - now) < 200) ?? new Scene { TimeMs = now };
+        await EditSceneAsync(target?.Id, scene);
     }
 
-    private async Task EditSceneAsync(Guid eventId, Scene scene)
+    /// <param name="existing">Null: belum ada event di momen ini; dibuat saat gambar disimpan.</param>
+    private async Task EditSceneAsync(Guid? existing, Scene scene)
     {
-        if (_video is null || _session.Events.FirstOrDefault(x => x.Id == eventId) is not { } target) return;
-        if (target.VideoId != _video.Id)
+        var target = _session.Events.FirstOrDefault(x => x.Id == existing);
+        if (_video is null || (existing is not null && target is null)) return;
+        if (target is not null && target.VideoId != _video.Id)
         {
             StatusText.Text = "Buka dulu video tempat event ini berada.";
             return;
@@ -428,6 +425,8 @@ public partial class MainWindow : Window
             var editor = new DrawWindow(DrawingRenderer.Load(png), scene) { Owner = this };
             if (editor.ShowDialog() != true) return;
             var result = editor.Result!;
+            if (existing is null && result.Shapes.Count == 0) return;
+            var eventId = existing ?? NewDrawingEvent(result);
             _session.SetScene(eventId, result);
             Persist();
             SelectEvent(eventId);
@@ -446,13 +445,22 @@ public partial class MainWindow : Window
         }
     }
 
+    // Menggambar tanpa menandai dulu: dibuatkan event berkode "Gambar".
+    private Guid NewDrawingEvent(Scene scene)
+    {
+        var code = new CodeButton("Gambar", "Lainnya", 'G', CodeMode.Instant,
+            3_000, Math.Max(5_000, scene.FollowMs), "#F59E0B", null, true);
+        _session.Press(code, scene.TimeMs, Team);
+        return _session.LastCreatedId!.Value;
+    }
+
     /// <summary>Melacak pemain yang diberi gambar, lalu menyimpan jalurnya di scene.</summary>
     private async Task TrackAsync(string ffmpeg, string video, Guid eventId, Scene scene)
     {
         if (scene.FollowMs <= 0 || scene.Shapes.Count == 0) return;
         if (!Follow.Anchors(scene.Shapes).Any())
         {
-            StatusText.Text = "Gambar tersimpan. Supaya bisa mengikuti, pakai Cincin pemain, Formasi, atau Spotlight.";
+            StatusText.Text = "Gambar tersimpan. Supaya bisa mengikuti, pakai Cakram, Cincin, Formasi, atau Zona pemain.";
             return;
         }
         using var cancel = new CancellationTokenSource();

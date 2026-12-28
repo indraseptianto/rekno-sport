@@ -14,6 +14,7 @@ public partial class PlayerWindow : Window
     private readonly Queue<Scene> _freezes = new();
     private double _freezeLeftMs;
     private Scene? _following;
+    private Scene? _frozen;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly ExportOptions _caption = new() { OutputFolder = "", ShowNote = true };
     private int _index;
@@ -58,6 +59,7 @@ public partial class PlayerWindow : Window
         if (Still.Visibility == Visibility.Visible)
         {
             _freezeLeftMs -= _timer.Interval.TotalMilliseconds;
+            ShowIntro();
             if (_freezeLeftMs > 0) return;
             Still.Visibility = Visibility.Collapsed;
             Video.Play();
@@ -72,6 +74,8 @@ public partial class PlayerWindow : Window
             Still.Visibility = Visibility.Visible;
             _freezeLeftMs = scene.FreezeMs;
             _following = scene.Follows ? scene : null;
+            _frozen = scene;
+            ShowIntro();
             return;
         }
         var end = _clips[_index].Item.EndMs;
@@ -79,6 +83,20 @@ public partial class PlayerWindow : Window
         if (position < end) return;
         if (_index + 1 < _clips.Count) Go(_index + 1);
         else TogglePlay();
+    }
+
+    // Animasi masuk: ganti gambar beku tiap langkah sampai gambarnya lengkap.
+    private void ShowIntro()
+    {
+        if (_frozen is not { } scene || !_clips[_index].Intros.TryGetValue(scene.Id, out var folder)) return;
+        var frame = (int)((scene.FreezeMs - _freezeLeftMs) / Follow.StepMs);
+        var file = System.IO.Path.Combine(folder, $"f{frame:00000}.png");
+        if (System.IO.File.Exists(file)) Still.Source = DrawingRenderer.Load(file);
+        else
+        {
+            Still.Source = DrawingRenderer.Load(_clips[_index].Stills[scene.Id]);
+            _frozen = null;
+        }
     }
 
     private void Go(int index)
@@ -105,6 +123,7 @@ public partial class PlayerWindow : Window
         Still.Visibility = Visibility.Collapsed;
         _freezes.Clear();
         _following = null;
+        _frozen = null;
         var clip = _clips[_index];
         foreach (var scene in clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id)).OrderBy(d => d.TimeMs))
             _freezes.Enqueue(scene);

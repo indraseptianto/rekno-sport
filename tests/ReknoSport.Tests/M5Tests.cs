@@ -98,3 +98,50 @@ public class FollowTests
         }
     }
 }
+
+public class EffectTests
+{
+    private static byte[] Fill(int width, int height, byte b, byte g, byte r)
+    {
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (b, g, r, 255);
+        return pixels;
+    }
+
+    [Fact]
+    public void Pemain_tampil_di_atas_grafis_dan_rumput_tetap_tertutup()
+    {
+        const int width = 200, height = 200;
+        var frame = Fill(width, height, 60, 140, 40);
+        // "Pemain" merah berdiri di (100, 120).
+        for (var y = 100; y <= 120; y++)
+            for (var x = 97; x <= 103; x++)
+                (frame[(y * width + x) * 4], frame[(y * width + x) * 4 + 1], frame[(y * width + x) * 4 + 2]) = (30, 30, 220);
+        var layer = Fill(width, height, 255, 255, 255);
+        PlayerKey.Cut(frame, layer, width, height, [new(0.5, 0.6)]);
+        Assert.Equal(0, layer[(110 * width + 100) * 4 + 3]);   // di badan pemain: dilubangi
+        Assert.Equal(255, layer[(110 * width + 105) * 4 + 3]); // rumput di sampingnya: tetap
+        Assert.Equal(255, layer[(160 * width + 100) * 4 + 3]); // di bawah kaki: tetap
+    }
+
+    [Fact]
+    public void Tanpa_lapangan_hijau_tidak_ada_yang_dilubangi()
+    {
+        var frame = Fill(100, 100, 120, 120, 120);
+        var layer = Fill(100, 100, 255, 255, 255);
+        PlayerKey.Cut(frame, layer, 100, 100, [new(0.5, 0.5)]);
+        Assert.All(layer, b => Assert.Equal(255, b));
+    }
+
+    [Fact]
+    public void Zona_dan_cakram_ikut_dilacak()
+    {
+        var anchors = Follow.Anchors(
+        [
+            new Shape { Kind = ShapeKind.Unit, Points = [new(0, 0), new(1, 0), new(1, 1)] },
+            new Shape { Kind = ShapeKind.Disc, Points = [new(0.5, 0.5), new(0.6, 0.5)] },
+            new Shape { Kind = ShapeKind.Run, Points = [new(0, 0), new(1, 1)] }
+        ]).ToList();
+        Assert.Equal([(0, 0), (0, 1), (0, 2), (1, 0)], anchors);
+    }
+}

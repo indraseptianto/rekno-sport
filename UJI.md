@@ -39,6 +39,13 @@ Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playl
 - [ ] Ekspor klip itu: gerak cincin sama dengan di aplikasi?
 - [ ] **Jejak gerak** dan ekspor 2160p
 
+## D. Efek telestrasi (baru)
+
+- [ ] Jeda di mana saja, tekan `F2` (tidak perlu menandai event dulu)
+- [ ] Coba **Cakram, Sorot cahaya, Zona pemain, Panah tebal, Lari, Formasi**
+- [ ] **Di belakang pemain**: kaki dan badan pemain tampil di atas grafis? Catat bila ada bagian yang bocor
+- [ ] **Animasi masuk**: cek di **Presentasi** dan hasil ekspor
+
 ## Kalau ada masalah
 
 Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder data**).

@@ -8,6 +8,8 @@ public sealed record ExportClip(PlaylistItem Item, string VideoPath)
 {
     /// <summary>Gambar jadi (frame + telestrasi) per ID scene. Scene tanpa gambar di sini dilewati.</summary>
     public IReadOnlyDictionary<Guid, string> Stills { get; init; } = new Dictionary<Guid, string>();
+    /// <summary>Folder frame animasi masuk (f00000.png, ...) per ID scene, diputar di awal frame beku.</summary>
+    public IReadOnlyDictionary<Guid, string> Intros { get; init; } = new Dictionary<Guid, string>();
     /// <summary>Folder lapisan transparan f00000.png, ... per ID scene yang mengikuti pemain.</summary>
     public IReadOnlyDictionary<Guid, string> Layers { get; init; } = new Dictionary<Guid, string>();
 }
@@ -70,6 +72,18 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
             "-frames:v", "1", "-vf", $"scale=-2:{height}", Path.GetFullPath(png)
         ], null, token);
         if (code != 0 || !File.Exists(png)) throw new InvalidOperationException("Thumbnail tidak bisa diambil.");
+    }
+
+    /// <summary>Frame berurutan mulai waktu tertentu, sebagai v00000.png, ... pada ukuran asli.</summary>
+    public async Task GrabFramesAsync(string video, long ms, int count, string folder, CancellationToken token)
+    {
+        await CheckAsync(
+        [
+            "-hide_banner", "-y", "-ss", Seconds(ms), "-i", Path.GetFullPath(video),
+            "-frames:v", count.ToString(CultureInfo.InvariantCulture),
+            "-vf", $"fps={1000 / Follow.StepMs},scale=iw*sar:ih,setsar=1", "-start_number", "0",
+            Path.Combine(Path.GetFullPath(folder), "v%05d.png")
+        ], null, token);
     }
 
     public async Task<TimeSpan> DurationAsync(string video, CancellationToken token)
@@ -177,11 +191,20 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         var still = segment.Scene is null || segment.Follow ? null : clip.Stills[segment.Scene.Id];
         var layer = segment.Follow ? clip.Layers[segment.Scene!.Id] : null;
         var arguments = new List<string> { "-hide_banner", "-y" };
+        var intro = still is null ? null : clip.Intros.GetValueOrDefault(segment.Scene!.Id);
         if (still is null)
             arguments.AddRange(["-ss", Seconds(segment.StartMs), "-t", length, "-i", clip.VideoPath]);
         else
         {
-            arguments.AddRange(["-loop", "1", "-framerate", "30", "-t", length, "-i", still]);
+            if (intro is null)
+                arguments.AddRange(["-loop", "1", "-framerate", "30", "-t", length, "-i", still]);
+            else
+            {
+                // Animasi masuk, lalu frame terakhirnya ditahan.
+                arguments.AddRange(["-framerate", (1000 / Follow.StepMs).ToString(CultureInfo.InvariantCulture),
+                    "-i", Path.Combine(intro, "f%05d.png")]);
+                filter = $"tpad=stop_mode=clone:stop_duration={length},{filter}";
+            }
             hasAudio = false; // frame beku tanpa suara
         }
         if (layer is not null)

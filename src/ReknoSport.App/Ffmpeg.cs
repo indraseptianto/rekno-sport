@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Media.Imaging;
 using ReknoSport.Domain;
 using ReknoSport.Export;
 
@@ -50,32 +51,62 @@ internal static class Ffmpeg
         foreach (var clip in clips)
         {
             var stills = new Dictionary<Guid, string>();
+            var intros = new Dictionary<Guid, string>();
             var moving = new Dictionary<Guid, string>();
             foreach (var scene in clip.Item.Drawings)
             {
                 var name = Path.Combine(folder, $"{Guid.NewGuid():N}");
                 await exporter.GrabFrameAsync(clip.VideoPath, scene.TimeMs, name + "-frame.png", token);
                 var frame = DrawingRenderer.Load(name + "-frame.png");
-                var composed = DrawingRenderer.Compose(frame, scene.Shapes);
+                var composed = DrawingRenderer.Compose(frame, scene.Shapes, scene.BehindPlayers);
                 DrawingRenderer.SavePng(composed, name + ".png");
                 stills[scene.Id] = name + ".png";
-                if (!layers || !scene.Follows) continue;
-                Directory.CreateDirectory(name);
-                for (var i = 0; i * Follow.StepMs <= scene.FollowMs; i++)
+
+                if (scene.Animate)
                 {
-                    token.ThrowIfCancellationRequested();
-                    var offset = i * Follow.StepMs;
-                    var layer = DrawingRenderer.Layer(frame.PixelWidth, frame.PixelHeight,
-                        Follow.At(scene, offset), Follow.Trails(scene, offset));
-                    DrawingRenderer.SavePng(layer, Path.Combine(name, $"f{i:00000}.png"));
-                    // Beri jeda agar tampilan tetap merespons.
-                    await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                    var intro = Directory.CreateDirectory(name + "-masuk").FullName;
+                    var count = (int)(Math.Min(IntroMs, scene.FreezeMs) / Follow.StepMs);
+                    for (var i = 0; i < count; i++)
+                    {
+                        DrawingRenderer.SavePng(
+                            DrawingRenderer.Compose(frame, scene.Shapes, scene.BehindPlayers, (i + 1.0) / count),
+                            Path.Combine(intro, $"f{i:00000}.png"));
+                        await Pause(token);
+                    }
+                    intros[scene.Id] = intro;
                 }
-                moving[scene.Id] = name;
+
+                if (!layers || !scene.Follows) continue;
+                var follow = Directory.CreateDirectory(name + "-ikut").FullName;
+                var steps = (int)(scene.FollowMs / Follow.StepMs) + 1;
+                if (scene.BehindPlayers)
+                    await exporter.GrabFramesAsync(clip.VideoPath, scene.TimeMs, steps, follow, token);
+                BitmapSource? key = null;
+                for (var i = 0; i < steps; i++)
+                {
+                    var offset = i * Follow.StepMs;
+                    // Video bisa habis lebih dulu; frame terakhir dipakai terus.
+                    var video = Path.Combine(follow, $"v{i:00000}.png");
+                    if (scene.BehindPlayers && File.Exists(video)) key = DrawingRenderer.Load(video);
+                    var layer = DrawingRenderer.Layer(frame.PixelWidth, frame.PixelHeight,
+                        Follow.At(scene, offset), Follow.Trails(scene, offset), key);
+                    DrawingRenderer.SavePng(layer, Path.Combine(follow, $"f{i:00000}.png"));
+                    await Pause(token);
+                }
+                moving[scene.Id] = follow;
             }
-            result.Add(clip with { Stills = stills, Layers = moving });
+            result.Add(clip with { Stills = stills, Intros = intros, Layers = moving });
         }
         return result;
+    }
+
+    public const long IntroMs = 800;
+
+    // Beri jeda agar tampilan tetap merespons.
+    private static async Task Pause(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
     }
 
     public static string TempFolder() => Path.Combine(Path.GetTempPath(), "rekno-gambar", $"{Guid.NewGuid():N}");

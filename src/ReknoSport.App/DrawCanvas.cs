@@ -25,6 +25,7 @@ public sealed class DrawCanvas : FrameworkElement
     public string Color { get; set; } = "#FFC53D";
     public int Thickness { get; set; } = 2;
     public string Label { get; set; } = "";
+    public bool BehindPlayers { get; set; }
 
     public IReadOnlyList<Shape> Shapes => _shapes;
 
@@ -48,7 +49,7 @@ public sealed class DrawCanvas : FrameworkElement
     /// <summary>Area dan formasi yang belum ditutup ikut disimpan.</summary>
     public void Finish()
     {
-        if (_draft is { Kind: ShapeKind.Area or ShapeKind.Formation })
+        if (_draft is { Kind: ShapeKind.Area or ShapeKind.Formation or ShapeKind.Unit })
         {
             var points = _draft.Points.Take(_draft.Points.Count - 1).ToList();
             if (points.Count > 1) Add(_draft with { Points = points });
@@ -111,7 +112,8 @@ public sealed class DrawCanvas : FrameworkElement
         dc.DrawRectangle(Brushes.Black, null, new Rect(RenderSize));
         if (Frame is null || Area.IsEmpty) return;
         var area = Area;
-        DrawingRenderer.Draw(dc, _draft is null ? _shapes : [.. _shapes, _draft], Frame, area);
+        DrawingRenderer.Draw(dc, _draft is null ? _shapes : [.. _shapes, _draft], Frame, area,
+            key: BehindPlayers ? Frame : null);
         if (!Selecting || _selected < 0 || _selected >= _shapes.Count) return;
 
         // Pegangan hanya tampil di editor, tidak ikut diekspor.
@@ -129,7 +131,7 @@ public sealed class DrawCanvas : FrameworkElement
         return new(Math.Clamp((p.X - area.X) / area.Width, 0, 1), Math.Clamp((p.Y - area.Y) / area.Height, 0, 1));
     }
 
-    private bool Multi => Tool is ShapeKind.Area or ShapeKind.Formation;
+    private bool Multi => Tool is ShapeKind.Area or ShapeKind.Formation or ShapeKind.Unit;
 
     private Shape New(FramePoint point) =>
         new() { Kind = Tool, Color = Color, Size = Thickness, Points = [point, point] };
@@ -204,9 +206,9 @@ public sealed class DrawCanvas : FrameworkElement
             return;
         }
         if (_draft is null || Multi) return;
-        // Klik tanpa seret tidak membuat bentuk, kecuali cincin dan lensa yang punya ukuran minimum.
+        // Klik tanpa seret tidak membuat bentuk, kecuali cincin, cakram, sorot, dan lensa yang punya ukuran minimum.
         var moved = _draft.Points[0] != _draft.Points[^1];
-        if (moved || _draft.Kind is ShapeKind.Highlight or ShapeKind.Lens) Add(_draft);
+        if (moved || _draft.Kind is ShapeKind.Highlight or ShapeKind.Disc or ShapeKind.Beam or ShapeKind.Lens) Add(_draft);
         _draft = null;
         ReleaseMouseCapture();
         InvalidateVisual();

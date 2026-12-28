@@ -66,13 +66,13 @@ internal static class DemoData
         var feet = new[] { 0, 3, 4, 6 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
         var scene = new Scene
         {
-            TimeMs = 101_000, FollowMs = 4_000, Trail = true,
+            TimeMs = 101_000, FollowMs = 5_000, Trail = true, BehindPlayers = true, Animate = true,
             Shapes =
             [
-                new Shape { Kind = ShapeKind.Formation, Color = "#FFFFFF", Points = feet },
+                new Shape { Kind = ShapeKind.Formation, Color = "#3B82F6", Points = feet },
                 new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(feet[0].X, feet[0].Y - 0.11)], Text = "Candra" },
                 new Shape { Kind = ShapeKind.Tag, Color = "#FFFFFF", Points = [new(feet[2].X, feet[2].Y - 0.11)], Text = "Irfan" },
-                new Shape { Kind = ShapeKind.Arrow, Points = [feet[3], new(feet[3].X + 0.12, feet[3].Y - 0.18)] }
+                new Shape { Kind = ShapeKind.Run, Points = [feet[3], new(feet[3].X + 0.12, feet[3].Y - 0.18)] }
             ]
         };
         var tracks = await new PlayerTracker(path).TrackAsync(file, scene, null, token);

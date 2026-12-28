@@ -109,6 +109,23 @@ internal static class SmokeTest
             }).ToList()
         };
         Capture(new DrawWindow(frame, every), folder, "gambar");
+
+        // Semua efek baru sekaligus di atas frame, lengkap dan di tengah animasi.
+        var feet = new[] { 0, 3, 4, 5, 6, 7, 8, 9 }.Select(i => VideoExporter.SampleFeet(i, 101)).ToList();
+        FramePoint Near(int i, double dx, double dy) => new(feet[i].X + dx, feet[i].Y + dy);
+        List<Shape> effects =
+        [
+            new() { Kind = ShapeKind.Unit, Color = "#EF4444", Points = [feet[0], feet[1], feet[2]] },
+            new() { Kind = ShapeKind.Disc, Color = "#FFFFFF", Points = [feet[3], feet[3]] },
+            new() { Kind = ShapeKind.Beam, Color = "#EF4444", Points = [feet[4], feet[4]] },
+            new() { Kind = ShapeKind.BlockArrow, Color = "#EF4444", Points = [feet[5], Near(5, 0.14, 0.12)] },
+            new() { Kind = ShapeKind.Formation, Color = "#3B82F6", Points = [feet[6], feet[7]] },
+            new() { Kind = ShapeKind.Run, Color = "#FFC53D", Points = [feet[7], Near(7, -0.12, -0.1)] }
+        ];
+        DrawingRenderer.SavePng(DrawingRenderer.Compose(frame, effects, behindPlayers: true),
+            Path.Combine(folder, "efek.png"));
+        DrawingRenderer.SavePng(DrawingRenderer.Compose(frame, effects, true, 0.25),
+            Path.Combine(folder, "efek-animasi.png"));
         Capture(new DrawWindow(frame, gol.Drawings[0]), folder, "gambar-seret");
 
         // Timeline dengan strip gambar, klip terpilih, dan zoom.
@@ -135,6 +152,7 @@ internal static class SmokeTest
         // Gambar di hasil ekspor harus sama dengan pratinjau (PRD 5.5).
         var exported = Path.Combine(folder, "ekspor-beku.png");
         Wait(exporter.GrabFrameAsync(output, gol.Drawings[0].TimeMs - item.StartMs + 1_000, exported, default));
+        if (clips[0].Intros.Count != 1) throw new InvalidOperationException("Animasi masuk tidak dibuat.");
         var preview = DrawingRenderer.Load(clips[0].Stills.Values.Single());
         var difference = Difference(preview, DrawingRenderer.Load(exported));
         Console.WriteLine($"Selisih rata-rata ekspor vs pratinjau: {difference:0.00}");
