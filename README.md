@@ -2,7 +2,7 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.10.0: M1 (tagging), M2 (analisis), M3 (telestrasi, installer), ditambah timeline baru, gambar yang bisa diseret, dan cincin yang mengikuti pemain. Belum untuk dipakai produksi.
+**Status:** 0.10.0: M1 (tagging), M2 (analisis), M3 (telestrasi, installer), ditambah timeline baru, gambar yang bisa diseret, cincin yang mengikuti pemain dengan koreksi manual, dan kalibrasi lapangan (garis offside, jarak, kecepatan). Belum untuk dipakai produksi.
 
 ## Mencoba tanpa build
 
