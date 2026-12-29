@@ -56,6 +56,32 @@ public sealed class TaggingSession
         return LastCreatedId!.Value;
     }
 
+    /// <summary>
+    /// Menempel salinan event di waktu lain. Label, catatan, pemain, dan lokasi ikut; gambar hanya
+    /// ikut bila waktunya sama persis, karena menempel pada frame tertentu.
+    /// </summary>
+    public Guid Paste(MatchEvent source, long startMs)
+    {
+        var length = source.EndMs - source.StartMs;
+        var start = Math.Max(0, Math.Min(startMs, DurationMs - length));
+        var same = source.VideoId == VideoId && start == source.StartMs;
+        Commit([source with
+        {
+            Id = Guid.NewGuid(),
+            VideoId = VideoId,
+            StartMs = start,
+            EndMs = Math.Min(DurationMs, start + length),
+            Drawings = same ? [.. source.Drawings.Select(s => s with { Id = Guid.NewGuid() })] : []
+        }]);
+        return LastCreatedId!.Value;
+    }
+
+    /// <summary>Menambah event hasil impor; satu langkah Urungkan.</summary>
+    public void Add(IReadOnlyList<MatchEvent> events)
+    {
+        if (events.Count > 0) Commit([.. events]);
+    }
+
     public void StopAll(long nowMs) => Close(_open.ToList(), nowMs);
 
     /// <summary>Membatalkan rekaman kontinu yang paling baru dimulai.</summary>

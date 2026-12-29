@@ -70,3 +70,11 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 1. Seret petak kode (misalnya **Tembakan**) dari panel kanan ke timeline. Garis kuning menunjukkan waktu jatuhnya; lepas, klipnya muncul di baris kode itu.
 2. Klik klip lalu tekan `Delete`. `Ctrl+Z` mengembalikan.
 3. Klik kanan klip atau nama baris: **Hapus klip ini** atau **Hapus semua klip** di baris itu.
+
+## H. Salin, catatan, potong, bekukan, Excel/JSON
+
+1. Klik kanan klip: **Salin**, **Tambah catatan…**. Geser playhead, tekan `Ctrl+V`. Klip bercatatan punya lipatan putih di pojok; arahkan kursor untuk membacanya.
+2. Tekan `Ctrl+B` di dua tempat, klik bagian di tengah strip video, lalu **Buang bagian ini**. Putar: bagian itu dilompati.
+3. Tekan `Ctrl+F`, atur lama beku 2-30 detik di tab **Edit**. Putar dari sebelum titik itu: gambar berhenti selama waktu tersebut.
+4. Tab **Edit**, **Ekspor video**. Periksa hasilnya: bagian yang dibuang tidak ada, frame beku sesuai lamanya.
+5. **Lainnya**: ekspor lalu impor lagi Excel dan JSON. Excel buatan sendiri cukup berkolom `Kode`, `Mulai`, `Selesai` (detik atau `mm:ss`).

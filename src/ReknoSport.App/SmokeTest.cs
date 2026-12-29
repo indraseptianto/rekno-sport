@@ -184,6 +184,14 @@ internal static class SmokeTest
             dragging.Timeline.PreviewDrop("Tembakan", gol.StartMs + 2_000);
         });
 
+        // Potong, buang satu bagian, dan bekukan dua momen.
+        var cutting = new MainWindow(library, match);
+        Capture(cutting, folder, "potong-beku", () =>
+        {
+            Wait(cutting.FilmstripTask);
+            cutting.RunEditSmoke();
+        });
+
         var item = PlaylistItem.From(gol, library.Players(match.OurTeamId), library.Periods(match.Id));
         var stills = Path.Combine(folder, "beku");
         var clips = Wait(Ffmpeg.PrepareStillsAsync([new ExportClip(item, video.Path)], stills));

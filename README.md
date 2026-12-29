@@ -68,6 +68,9 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Esc` | Batalkan rekaman terakhir |
 | `Backspace` | Hapus tag terakhir |
 | `Delete` | Hapus klip yang dipilih di timeline |
+| `Ctrl+C` / `Ctrl+V` | Salin klip, tempel di posisi video |
+| `Ctrl+B` | Potong video di posisi sekarang |
+| `Ctrl+F` | Bekukan frame di posisi sekarang |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | Huruf dan angka | Tombol kode sesuai template |
 

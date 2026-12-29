@@ -41,6 +41,10 @@ public sealed class Library
             if (version != SchemaVersion)
                 throw new InvalidDataException($"Versi database {version} tidak didukung.");
         }
+        // Tabel tambahan; versi aplikasi lama cukup mengabaikannya, jadi nomor skema tidak naik.
+        db.Database.ExecuteSqlRaw(
+            "CREATE TABLE IF NOT EXISTS \"VideoEdits\" (\"VideoId\" TEXT NOT NULL CONSTRAINT \"PK_VideoEdits\" " +
+            "PRIMARY KEY, \"Json\" TEXT NOT NULL);");
     }
 
     private LibraryDb Open() => new(_path);
@@ -217,6 +221,16 @@ public sealed class Library
         db.Lineup.AddRange(entries.Select(e => e with { MatchId = matchId }));
         db.SaveChanges();
     }
+
+    public VideoEdit LoadVideoEdit(Guid videoId)
+    {
+        using var db = Open();
+        var row = db.VideoEdits.Find(videoId);
+        return row is null ? new VideoEdit() : JsonSerializer.Deserialize<VideoEdit>(row.Json)!;
+    }
+
+    public void SaveVideoEdit(Guid videoId, VideoEdit edit) => Upsert(
+        new VideoEditRecord { VideoId = videoId, Json = JsonSerializer.Serialize(edit) }, videoId);
 
     // ---- Playlist ----
 

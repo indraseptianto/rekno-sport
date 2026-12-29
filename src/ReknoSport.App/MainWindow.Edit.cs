@@ -1,0 +1,494 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using ReknoSport.Domain;
+using ReknoSport.Export;
+using ReknoSport.Interop;
+using ReknoSport.Reports;
+
+namespace ReknoSport.App;
+
+/// <summary>Salin-tempel klip, catatan, potong dan bekukan video, serta impor/ekspor Excel dan JSON.</summary>
+public partial class MainWindow
+{
+    private MatchEvent? _clipboard;
+    private VideoEdit _edit = new();
+    private Span? _piece;
+    private long? _selectedFreeze;
+    private int _freezeSeconds = 3;
+    private int _exportHeight = 1080;
+    private bool _exporting;
+    private TextBlock? _editTime;
+
+    // Pemutaran frame beku.
+    private Freeze? _frozen;
+    private long _frozenUntil;
+    private long _lastTickMs;
+    private long? _doneFreezeMs;
+
+    private long DurationMs => _video is { DurationMs: > 0 } v ? v.DurationMs : _session.DurationMs;
+
+    private void WireEditing()
+    {
+        Timeline.CopyRequested += Copy;
+        Timeline.PasteRequested += Paste;
+        Timeline.NoteRequested += EditNote;
+        Timeline.SplitRequested += SplitAt;
+        Timeline.FreezeRequested += FreezeAt;
+        Timeline.RemovePieceRequested += RemovePiece;
+        Timeline.RestorePieceRequested += RestorePiece;
+        Timeline.VideoClicked += ms =>
+        {
+            SelectPiece(ms);
+            SideTabs.SelectedItem = EditTab;
+        };
+        Timeline.FreezeClicked += at =>
+        {
+            SelectFreeze(at);
+            SideTabs.SelectedItem = EditTab;
+        };
+        BuildEditPanel();
+    }
+
+    // ---- Salin, tempel, catatan ----
+
+    private void CopySelected()
+    {
+        if (EventList.SelectedItem is EventItem item) Copy(item.Id);
+    }
+
+    private void Copy(Guid id)
+    {
+        if (_session.Events.FirstOrDefault(e => e.Id == id) is not { } source) return;
+        _clipboard = source;
+        Timeline.CanPaste = true;
+        StatusText.Text = $"{source.Code} disalin. Geser playhead lalu tekan Ctrl+V.";
+    }
+
+    private void Paste(long ms)
+    {
+        if (_video is null || _clipboard is not { } source) return;
+        var id = _session.Paste(source, ms);
+        Persist();
+        SelectEvent(id);
+        if (source.Drawings.Count > 0 && _session.Events.First(e => e.Id == id).Drawings.Count == 0)
+            StatusText.Text = "Klip ditempel. Gambarnya tidak ikut karena menempel pada frame aslinya.";
+    }
+
+    private void EditNote(Guid id)
+    {
+        if (_session.Events.FirstOrDefault(e => e.Id == id) is not { } target) return;
+        var box = new TextBox
+        {
+            Text = target.Note, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 110,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top
+        };
+        var save = new Button { Content = "Simpan catatan", Style = (Style)FindResource("Primary") };
+        var cancel = new Button { Content = "Batal", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(save);
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"{target.Code}  {Format(target.StartMs)}", Margin = new Thickness(0, 0, 0, 8)
+        });
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        var dialog = new Window
+        {
+            Owner = this, Title = "Catatan klip", Width = 420, SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Style = (Style)FindResource("AppWindow"), Content = panel
+        };
+        save.Click += (_, _) => dialog.DialogResult = true;
+        dialog.Loaded += (_, _) => { box.Focus(); box.CaretIndex = box.Text.Length; };
+        if (dialog.ShowDialog() != true) return;
+        _session.SetNote(id, box.Text);
+        Persist();
+    }
+
+    // ---- Potong dan bekukan ----
+
+    private void LoadEdit(Guid videoId)
+    {
+        _edit = _library.LoadVideoEdit(videoId);
+        (_piece, _selectedFreeze, _frozen, _doneFreezeMs, _lastTickMs) = (null, null, null, null, 0);
+        Timeline.Edit = _edit;
+        Timeline.SelectVideo(null, null);
+        BuildEditPanel();
+    }
+
+    private void SaveEdit(VideoEdit next, string message)
+    {
+        if (_video is null) return;
+        _edit = next;
+        try
+        {
+            _library.SaveVideoEdit(_video.Id, _edit);
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(this, $"Gagal menyimpan: {ex.Message}");
+        }
+        Timeline.Edit = _edit;
+        Timeline.SelectVideo(_piece, _selectedFreeze);
+        BuildEditPanel();
+        StatusText.Text = message;
+    }
+
+    private void SelectPiece(long ms)
+    {
+        var piece = _edit.Pieces(DurationMs).LastOrDefault(p => ms >= p.StartMs);
+        (_piece, _selectedFreeze) = (piece is null || _video is null ? null : new Span(piece.StartMs, piece.EndMs), null);
+        Timeline.SelectVideo(_piece, null);
+        BuildEditPanel();
+    }
+
+    private void SelectFreeze(long at)
+    {
+        (_piece, _selectedFreeze) = (null, at);
+        Timeline.SelectVideo(null, at);
+        BuildEditPanel();
+    }
+
+    private void SplitAt(long ms)
+    {
+        if (_video is null) return;
+        var next = _edit.Split(ms, DurationMs);
+        if (ReferenceEquals(next, _edit))
+        {
+            StatusText.Text = "Sudah ada potongan di situ, atau terlalu dekat ujung video.";
+            return;
+        }
+        _edit = next;
+        var piece = next.Pieces(DurationMs).First(p => p.StartMs == ms);
+        (_piece, _selectedFreeze) = (new Span(piece.StartMs, piece.EndMs), null);
+        SaveEdit(next, $"Video dipotong di {Format(ms)}. Pilih bagian di strip video.");
+        SideTabs.SelectedItem = EditTab;
+    }
+
+    private void FreezeAt(long ms, long durationMs)
+    {
+        if (_video is null) return;
+        var next = _edit.SetFreeze(ms, durationMs);
+        var freeze = next.FreezeNear(ms)!;
+        (_piece, _selectedFreeze) = (null, freeze.AtMs);
+        SaveEdit(next, $"Frame {Format(freeze.AtMs)} dibekukan {freeze.DurationMs / 1000} detik.");
+        SideTabs.SelectedItem = EditTab;
+    }
+
+    private Span? PieceAt(long ms) =>
+        _edit.Pieces(DurationMs).LastOrDefault(p => ms >= p.StartMs) is { } p ? new(p.StartMs, p.EndMs) : null;
+
+    private void RemovePiece(long ms)
+    {
+        if (_video is null || PieceAt(ms) is not { } span) return;
+        var next = _edit.Remove(span, DurationMs);
+        if (ReferenceEquals(next, _edit))
+        {
+            StatusText.Text = "Tidak bisa: tidak ada video yang tersisa.";
+            return;
+        }
+        (_piece, _selectedFreeze) = (span, null);
+        SaveEdit(next, "Bagian dibuang dari hasil. File video asli tidak diubah.");
+    }
+
+    private void RestorePiece(long ms)
+    {
+        if (_video is null || PieceAt(ms) is not { } span) return;
+        SaveEdit(_edit.Restore(span), "Bagian dikembalikan.");
+    }
+
+    /// <summary>Dipanggil tiap tick: melompati bagian yang dibuang dan menahan frame beku.</summary>
+    private void PlayEdit()
+    {
+        if (_video is null) return;
+        if (_frozen is { } held)
+        {
+            if (Environment.TickCount64 < _frozenUntil) return;
+            _frozen = null;
+            _lastTickMs = held.AtMs;
+            Video.Play();
+            return;
+        }
+        var now = NowMs;
+        if (!_playing)
+        {
+            (_lastTickMs, _doneFreezeMs) = (now, null);
+            return;
+        }
+        if (_edit.RemovedAt(now) is { } removed)
+        {
+            if (removed.EndMs >= DurationMs - 100) TogglePlay();
+            else Video.Position = TimeSpan.FromMilliseconds(removed.EndMs);
+            _lastTickMs = removed.EndMs;
+            return;
+        }
+        if (_doneFreezeMs is { } done && Math.Abs(now - done) > 1_000) _doneFreezeMs = null;
+        // Lompatan jauh (mencari posisi) tidak memicu frame beku yang terlewati.
+        var freeze = now - _lastTickMs < 1_500
+            ? _edit.Freezes.FirstOrDefault(f => f.AtMs >= _lastTickMs && f.AtMs <= now && f.AtMs != _doneFreezeMs)
+            : null;
+        _lastTickMs = now;
+        if (freeze is null) return;
+        Video.Pause();
+        Video.Position = TimeSpan.FromMilliseconds(freeze.AtMs);
+        (_frozen, _doneFreezeMs) = (freeze, freeze.AtMs);
+        _frozenUntil = Environment.TickCount64 + freeze.DurationMs;
+    }
+
+    private void BuildEditPanel()
+    {
+        EditPanel.Children.Clear();
+        TextBlock Muted(string text, double top = 0) => new()
+        {
+            Text = text, TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("MutedText"),
+            Margin = new Thickness(0, top, 0, 6)
+        };
+        Button Action(string text, System.Action action, string style = "Chip")
+        {
+            var button = new Button { Content = text };
+            button.Style = (Style)FindResource(style == "Button" ? typeof(Button) : style);
+            button.Focusable = false;
+            button.Click += (_, _) => action();
+            return button;
+        }
+        void Heading(string text) => EditPanel.Children.Add(new TextBlock
+        {
+            Text = text, Style = (Style)FindResource("Heading"), FontSize = 16, Margin = new Thickness(0, 14, 0, 6)
+        });
+        WrapPanel Row(params UIElement[] items)
+        {
+            var row = new WrapPanel();
+            foreach (var item in items) row.Children.Add(item);
+            EditPanel.Children.Add(row);
+            return row;
+        }
+
+        _editTime = Muted($"Posisi {Format(NowMs)}");
+        EditPanel.Children.Add(_editTime);
+        Row(Action("Potong di sini", () => SplitAt(NowMs)),
+            Action("Bekukan di sini", () => FreezeAt(NowMs, _freezeSeconds * 1000L)));
+        EditPanel.Children.Add(Muted("Ctrl+B memotong, Ctrl+F membekukan. Klik strip video untuk memilih bagian."));
+
+        // Lama frame beku: mengubah yang dipilih, atau bawaan untuk yang berikutnya.
+        var selected = _edit.Freezes.FirstOrDefault(f => f.AtMs == _selectedFreeze);
+        Heading(selected is null ? "Lama frame beku" : $"Frame beku di {Format(selected.AtMs)}");
+        var seconds = selected is null ? _freezeSeconds : (int)(selected.DurationMs / 1000);
+        var label = Muted($"Ditahan {seconds} detik");
+        var slider = new Slider
+        {
+            Minimum = VideoEdit.MinimumFreezeMs / 1000, Maximum = VideoEdit.MaximumFreezeMs / 1000,
+            Value = seconds, TickFrequency = 1, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true,
+            Focusable = false, Margin = new Thickness(0, 0, 0, 8)
+        };
+        slider.ValueChanged += (_, e) =>
+        {
+            _freezeSeconds = (int)e.NewValue;
+            label.Text = $"Ditahan {_freezeSeconds} detik";
+            if (selected is null || _video is null) return;
+            // Panel tidak dibangun ulang agar slider bisa terus diseret.
+            _edit = _edit.SetFreeze(selected.AtMs, _freezeSeconds * 1000L);
+            _library.SaveVideoEdit(_video.Id, _edit);
+            Timeline.Edit = _edit;
+        };
+        EditPanel.Children.Add(label);
+        EditPanel.Children.Add(slider);
+        Row(new[] { 2, 3, 5, 10, 15, 30 }.Select(s => (UIElement)Action($"{s} dtk", () => slider.Value = s)).ToArray());
+        if (selected is not null)
+            Row(Action("Hapus frame beku", () =>
+            {
+                _selectedFreeze = null;
+                SaveEdit(_edit.RemoveFreeze(selected.AtMs), "Frame beku dihapus.");
+            }));
+
+        if (_piece is { } piece && _video is not null)
+        {
+            var removed = _edit.RemovedAt(piece.StartMs) is not null;
+            Heading("Bagian dipilih");
+            EditPanel.Children.Add(Muted(
+                $"{Format(piece.StartMs)} sampai {Format(piece.EndMs)}{(removed ? ", dibuang" : "")}"));
+            var row = Row(removed
+                ? Action("Kembalikan bagian", () => RestorePiece(piece.StartMs))
+                : Action("Buang bagian ini", () => RemovePiece(piece.StartMs)));
+            if (_edit.Splits.Contains(piece.StartMs) && !removed && _edit.RemovedAt(piece.StartMs - 1) is null)
+                row.Children.Add(Action("Gabung dengan sebelumnya", () =>
+                {
+                    var next = _edit.Join(piece.StartMs);
+                    _edit = next;
+                    _piece = PieceAt(piece.StartMs);
+                    SaveEdit(next, "Potongan digabung.");
+                }));
+            if (!removed)
+                row.Children.Add(Action("Simpan bagian ini jadi video", async () => await ExportEditAsync(piece)));
+        }
+
+        if (_edit.Freezes.Count > 0)
+        {
+            Heading("Daftar frame beku");
+            foreach (var freeze in _edit.Freezes)
+                Row(Action($"{Format(freeze.AtMs)}, {freeze.DurationMs / 1000} dtk", () =>
+                {
+                    SeekTo(freeze.AtMs);
+                    SelectFreeze(freeze.AtMs);
+                }, freeze.AtMs == _selectedFreeze ? "ChipOn" : "Chip"));
+        }
+        if (_edit.Removed.Count > 0)
+        {
+            Heading("Bagian dibuang");
+            foreach (var span in _edit.Removed)
+                Row(Action($"Kembalikan {Format(span.StartMs)} sampai {Format(span.EndMs)}",
+                    () => SaveEdit(_edit.Restore(span), "Bagian dikembalikan.")));
+        }
+
+        Heading("Ekspor hasil edit");
+        var size = new ComboBox
+        {
+            ItemsSource = new[] { 720, 1080 }, SelectedItem = _exportHeight, ItemStringFormat = "{}{0}p",
+            Width = 90, Focusable = false, Margin = new Thickness(0, 0, 8, 6)
+        };
+        size.SelectionChanged += (_, _) => _exportHeight = (int)size.SelectedItem;
+        var export = Action("Ekspor video", async () => await ExportEditAsync(null), "Primary");
+        export.IsEnabled = !_edit.IsEmpty && !_exporting;
+        export.Margin = new Thickness(0, 0, 0, 6);
+        Row(size, export);
+        EditPanel.Children.Add(Muted(_edit.IsEmpty
+            ? "Potong atau bekukan dulu, lalu hasilnya bisa diekspor."
+            : "File asli tidak diubah. Gambar ikut masuk ke hasil."));
+    }
+
+    private async Task ExportEditAsync(Span? only)
+    {
+        if (_video is null || _exporting) return;
+        var ffmpeg = Ffmpeg.Find();
+        if (ffmpeg.Length == 0)
+        {
+            Ui.Error(this, Ffmpeg.Missing);
+            return;
+        }
+        var dialog = new SaveFileDialog
+        {
+            Filter = "Video MP4|*.mp4",
+            FileName = Path.GetFileNameWithoutExtension(_video.Path) + (only is null ? " edit" : " potongan")
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        var video = _video;
+        var items = _edit.ExportItems(video.Id, DurationMs, _session.Events, only);
+        var folder = Ffmpeg.TempFolder();
+        using var cancel = new CancellationTokenSource();
+        void Stop(object? sender, EventArgs e) => cancel.Cancel();
+        Closed += Stop;
+        _exporting = true;
+        BuildEditPanel();
+        try
+        {
+            StatusText.Text = "Menyiapkan ekspor…";
+            var clips = await Ffmpeg.PrepareStillsAsync(
+                items.Select(i => new ExportClip(i, video.Path)).ToList(), folder, cancel.Token);
+            StatusText.Text = "Mengekspor video… ini bisa lama untuk video panjang.";
+            var progress = new Progress<(int Done, int Total)>(p =>
+                StatusText.Text = $"Mengekspor video… bagian {p.Done} dari {p.Total}");
+            var output = await Ffmpeg.Exporter(ffmpeg).ExportAsync(clips, new ExportOptions
+            {
+                OutputFolder = Path.GetDirectoryName(dialog.FileName)!,
+                Name = Path.GetFileNameWithoutExtension(dialog.FileName),
+                Height = _exportHeight,
+                ShowCode = false, ShowPlayers = false, ShowMinute = false
+            }, progress, cancel.Token);
+            StatusText.Text = $"Selesai: {output[0]}";
+        }
+        catch (OperationCanceledException) { /* jendela ditutup */ }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            Ui.Error(this, $"Ekspor gagal: {ex.Message}");
+        }
+        finally
+        {
+            Closed -= Stop;
+            _exporting = false;
+            Ffmpeg.TryDelete(folder);
+            BuildEditPanel();
+        }
+    }
+
+    // ---- Excel dan JSON ----
+
+    private void OnExportExcel(object sender, RoutedEventArgs e) =>
+        Export("Excel|*.xlsx", path => EventSheet.Save(_session.Events, _periods, _videos, _players, path));
+
+    private void OnExportJson(object sender, RoutedEventArgs e) =>
+        Export("JSON|*.json", path => File.WriteAllText(path, EventJson.Build(_session.Events, _videos, _players)));
+
+    private void OnImportExcel(object sender, RoutedEventArgs e) =>
+        Import("Excel|*.xlsx", path => EventSheet.Load(path, _videos, _video!.Id, _players));
+
+    private void OnImportJson(object sender, RoutedEventArgs e) =>
+        Import("JSON|*.json", path =>
+            EventJson.Adopt(EventJson.Parse(File.ReadAllText(path)), _videos, _video!.Id, _players));
+
+    private void Import(string filter, Func<string, List<MatchEvent>> read)
+    {
+        if (_video is null)
+        {
+            StatusText.Text = "Tambah video dulu.";
+            return;
+        }
+        var dialog = new OpenFileDialog { Filter = filter };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            ApplyImport(read(dialog.FileName));
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(this, $"Impor gagal: {ex.Message}");
+        }
+    }
+
+    private void ApplyImport(List<MatchEvent> imported)
+    {
+        var valid = imported.Where(x => x.StartMs >= 0 && x.EndMs > x.StartMs).ToList();
+        if (!Ui.Confirm(this, $"Tambahkan {valid.Count} event ke pertandingan ini?")) return;
+        _session.StopAll(NowMs);
+        _session.Add(valid);
+        _refreshing = true;
+        BuildCodePanel();
+        _refreshing = false;
+        Persist();
+        StatusText.Text = $"{valid.Count} event diimpor. Ctrl+Z untuk membatalkan.";
+    }
+
+    /// <summary>Untuk uji otomatis: potong, buang, bekukan, salin, tempel, dan susun menu klik kanan.</summary>
+    internal void RunEditSmoke()
+    {
+        var duration = DurationMs is > 0 and < long.MaxValue ? DurationMs : 120_000;
+        _session.DurationMs = duration;
+        if (_video is { DurationMs: <= 0 }) _video = _video with { DurationMs = duration };
+        SplitAt(duration / 4);
+        SplitAt(duration / 2);
+        RemovePiece(duration / 4);
+        FreezeAt(duration / 8, 5_000);
+        FreezeAt(duration * 3 / 4, 10_000);
+        var saved = _library.LoadVideoEdit(_video!.Id);
+        if (saved.Freezes.Count != 2 || saved.Removed.Count != 1)
+            throw new InvalidOperationException("Potongan atau frame beku tidak tersimpan.");
+
+        var count = _session.Events.Count;
+        Copy(_session.Events[0].Id);
+        Paste(duration * 5 / 8);
+        if (_session.Events.Count != count + 1) throw new InvalidOperationException("Tempel gagal.");
+        if (Timeline.BuildMenu(new Point(Timeline.XOf(duration / 8), 30)).Items.Count < 3)
+            throw new InvalidOperationException("Menu klik kanan kosong.");
+        _session.Undo();
+        Persist();
+        SideTabs.SelectedItem = EditTab;
+    }
+}

@@ -43,6 +43,12 @@
                 <MenuItem Header="Impor XML" Click="OnImportXml"/>
                 <MenuItem Header="Ekspor XML" Click="OnExportXml"/>
                 <MenuItem Header="Ekspor CSV" Click="OnExportCsv"/>
+                <Separator/>
+                <MenuItem Header="Impor Excel" Click="OnImportExcel"/>
+                <MenuItem Header="Ekspor Excel" Click="OnExportExcel"/>
+                <MenuItem Header="Impor JSON" Click="OnImportJson"/>
+                <MenuItem Header="Ekspor JSON" Click="OnExportJson"/>
+                <Separator/>
                 <MenuItem Header="Buka folder data" Click="OnOpenData"/>
               </ContextMenu>
             </Button.ContextMenu>
@@ -118,6 +124,11 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+      <TabItem x:Name="EditTab" Header="Edit">
+        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="EditPanel" Margin="12,10,6,12"/>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
 
     <!-- Timeline dan daftar -->
@@ -129,7 +140,7 @@
                     IsMoveToPointEnabled="True" VerticalAlignment="Center" ValueChanged="OnZoomChanged"/>
             <TextBlock DockPanel.Dock="Right" Text="Zoom" Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
             <TextBlock Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
-                       Text="Seret kode dari panel kanan ke sini. Delete atau klik kanan untuk menghapus. Ctrl+scroll untuk zoom."/>
+                       Text="Klik kanan untuk salin, catatan, potong, dan bekukan. Seret kode dari panel kanan ke sini. Ctrl+scroll untuk zoom."/>
           </DockPanel>
           <ScrollViewer x:Name="TimelineScroll" Focusable="False" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll"

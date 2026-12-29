@@ -72,7 +72,12 @@ public partial class MainWindow : Window
         _refreshing = false;
 
         Pitch.Picked += point => Change(id => _session.AddPoint(id, point));
-        Timeline.Selected += SelectEvent;
+        Timeline.Selected += id =>
+        {
+            SelectEvent(id);
+            SideTabs.SelectedIndex = 1;
+        };
+        WireEditing();
         Timeline.SeekRequested += SeekTo;
         Timeline.DragStarted += PauseVideo;
         Timeline.ZoomRequested += ZoomAt;
@@ -133,7 +138,9 @@ public partial class MainWindow : Window
 
     private void Tick()
     {
+        PlayEdit();
         TimeText.Text = Format(NowMs);
+        _editTime?.SetValue(TextBlock.TextProperty, $"Posisi {Format(NowMs)}");
         Timeline.PositionMs = NowMs;
         if (_playing && !Timeline.IsDragging) FollowPlayhead();
         PlayButton.Content = _playing ? "Jeda" : "Putar";
@@ -558,7 +565,11 @@ public partial class MainWindow : Window
     {
         if (_video is null || Video.NaturalVideoWidth == 0) return null;
         var now = NowMs;
-        var scene = _session.Events.Where(e => e.VideoId == _video.Id).SelectMany(e => e.Drawings)
+        var drawings = _session.Events.Where(e => e.VideoId == _video.Id).SelectMany(e => e.Drawings);
+        // Saat frame ditahan, gambar di momen itu ikut tampil.
+        if (_frozen is { } held && drawings.FirstOrDefault(s => Math.Abs(s.TimeMs - held.AtMs) <= 200) is { } still)
+            return (still, 0, new Size(Video.NaturalVideoWidth, Video.NaturalVideoHeight));
+        var scene = drawings
             .LastOrDefault(s => s.Follows && now >= s.TimeMs && now <= s.TimeMs + s.FollowMs);
         return scene is null ? null : (scene, now - scene.TimeMs, new Size(Video.NaturalVideoWidth, Video.NaturalVideoHeight));
     }
@@ -773,6 +784,7 @@ public partial class MainWindow : Window
         _session.VideoId = video.Id;
         _session.DurationMs = video.DurationMs > 0 ? video.DurationMs : long.MaxValue;
         _playing = false;
+        LoadEdit(video.Id);
         Video.Close();
         Video.Source = null;
         _filmstrip?.Cancel();
@@ -846,14 +858,23 @@ public partial class MainWindow : Window
 
     private void TogglePlay()
     {
+        _frozen = null;
         if (_playing) Video.Pause(); else Video.Play();
         _playing = !_playing;
     }
 
     private void Seek(long deltaMs) => SeekTo(NowMs + deltaMs);
 
-    private void SeekTo(long ms) =>
+    private void SeekTo(long ms)
+    {
+        // Mencari posisi lain mengakhiri frame beku yang sedang ditahan.
+        if (_frozen is not null)
+        {
+            _frozen = null;
+            if (_playing) Video.Play();
+        }
         Video.Position = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+    }
 
     private void StepSpeed(int step)
     {
@@ -998,17 +1019,8 @@ public partial class MainWindow : Window
         try
         {
             var imported = SportscodeXml.Import(XDocument.Load(dialog.FileName))
-                .Where(x => x.StartMs >= 0 && x.EndMs > x.StartMs)
                 .Select(x => x with { VideoId = _video.Id }).ToList();
-            if (!Ui.Confirm(this, $"Tambahkan {imported.Count} event ke video yang sedang dibuka?")) return;
-            _session.StopAll(NowMs);
-            _library.SaveEvents(_match.Id, [.. _session.Events, .. imported]);
-            var duration = _session.DurationMs;
-            _session = new TaggingSession(_library.LoadEvents(_match.Id)) { VideoId = _video.Id, DurationMs = duration };
-            _refreshing = true;
-            BuildCodePanel();
-            _refreshing = false;
-            Refresh();
+            ApplyImport(imported);
         }
         catch (Exception ex)
         {
@@ -1046,7 +1058,11 @@ public partial class MainWindow : Window
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         e.Handled = true;
 
-        if (ctrl && e.Key == Key.Z) { if (_session.Undo()) Persist(); }
+        if (ctrl && e.Key == Key.C) CopySelected();
+        else if (ctrl && e.Key == Key.V) { if (!e.IsRepeat) Paste(NowMs); }
+        else if (ctrl && e.Key == Key.B) { if (!e.IsRepeat) SplitAt(NowMs); }
+        else if (ctrl && e.Key == Key.F) { if (!e.IsRepeat) FreezeAt(NowMs, _freezeSeconds * 1000L); }
+        else if (ctrl && e.Key == Key.Z) { if (_session.Undo()) Persist(); }
         else if (ctrl && e.Key == Key.Y) { if (_session.Redo()) Persist(); }
         else if (Keyboard.Modifiers != ModifierKeys.None) e.Handled = false;
         else if (e.Key == Key.F2) { if (!e.IsRepeat && DrawButton.IsEnabled) _ = DrawAsync(); }
