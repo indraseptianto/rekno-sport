@@ -346,7 +346,8 @@ public partial class MainWindow
             var row = Row(removed
                 ? Action("Kembalikan bagian", () => RestorePiece(piece.StartMs))
                 : Action("Buang bagian ini", () => RemovePiece(piece.StartMs)));
-            if (_edit.Splits.Contains(piece.StartMs) && !removed && _edit.RemovedAt(piece.StartMs - 1) is null)
+            if (_edit.Splits.Contains(piece.StartMs) && !removed && _edit.RemovedAt(piece.StartMs - 1) is null &&
+                _edit.SpeedAt(piece.StartMs) == _edit.SpeedAt(piece.StartMs - 1))
                 row.Children.Add(Action("Gabung dengan sebelumnya", () =>
                 {
                     var next = _edit.Join(piece.StartMs);
