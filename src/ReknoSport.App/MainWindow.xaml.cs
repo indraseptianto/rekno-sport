@@ -1079,8 +1079,8 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.V) { if (!e.IsRepeat) Paste(NowMs); }
         else if (ctrl && e.Key == Key.B) { if (!e.IsRepeat) SplitAt(NowMs); }
         else if (ctrl && e.Key == Key.F) { if (!e.IsRepeat) FreezeAt(NowMs, _freezeSeconds * 1000L); }
-        else if (ctrl && e.Key == Key.Z) { if (_session.Undo()) Persist(); }
-        else if (ctrl && e.Key == Key.Y) { if (_session.Redo()) Persist(); }
+        else if (ctrl && e.Key == Key.Z) UndoRedo(false);
+        else if (ctrl && e.Key == Key.Y) UndoRedo(true);
         else if (Keyboard.Modifiers != ModifierKeys.None) e.Handled = false;
         else if (e.Key == Key.F2) { if (!e.IsRepeat && DrawButton.IsEnabled) _ = DrawAsync(); }
         else if (e.Key == Key.Space) TogglePlay();

@@ -73,12 +73,14 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Ctrl+F` | Bekukan frame di posisi sekarang |
 
 Tab **Edit** juga berisi slow motion per bagian, zoom dengan keyframe, dan rekam voiceover.
-| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+Z` / `Ctrl+Y` | Urungkan / ulangi tag dan editan video |
 | Huruf dan angka | Tombol kode sesuai template |
 
 Saat mengetik di kolom teks, hotkey nonaktif sampai `Enter` atau `Esc`.
 
 ## Data
+
+**Ekspor proyek** di layar awal menyimpan satu pertandingan (tag, gambar, playlist, potongan, rekaman suara, logo, dan video bila dipilih) menjadi satu `.zip`; **Impor proyek** membukanya di komputer lain sebagai pertandingan baru.
 
 Semua data disimpan di `%LOCALAPPDATA%\ReknoSport\library.db` (SQLite). Video tidak disalin; bila dipindah, pakai **Cari ulang file video**. Cadangan database dibuat sekali sehari di subfolder `cadangan` (7 terbaru). Kesalahan dicatat di `log.txt`.
 

@@ -1,15 +1,25 @@
 namespace ReknoSport.Domain;
 
+/// <summary>Editan video yang harus dipasang lagi setelah Urungkan atau Ulangi.</summary>
+public sealed record EditChange(Guid VideoId, VideoEdit Edit);
+
 /// <summary>
 /// Aturan tagging (PRD COD-02, COD-03, COD-04, TAG-05). Tidak bergantung pada UI maupun video.
 /// </summary>
 public sealed class TaggingSession
 {
     private const int HistoryLimit = 100;
+    /// <summary>Perubahan beruntun dengan kunci sama (menyeret slider) dianggap satu langkah.</summary>
+    private const long MergeMs = 1_500;
+
+    // Tag dan editan video berbagi satu riwayat, sehingga Urungkan mengikuti urutan kerja.
+    private abstract record Step;
+    private sealed record EventStep(List<MatchEvent> Events) : Step;
+    private sealed record EditStep(Guid VideoId, VideoEdit Before, VideoEdit After, string? Key, long At) : Step;
 
     private readonly List<(CodeButton Code, long StartMs, string Team)> _open = [];
-    private readonly LinkedList<List<MatchEvent>> _undo = new();
-    private readonly Stack<List<MatchEvent>> _redo = new();
+    private readonly LinkedList<Step> _undo = new();
+    private readonly Stack<Step> _redo = new();
     private List<MatchEvent> _events;
 
     public TaggingSession(IEnumerable<MatchEvent>? events = null) =>
@@ -188,21 +198,61 @@ public sealed class TaggingSession
         Apply(next.OrderBy(e => e.StartMs).ToList());
     }
 
+    /// <summary>Terisi bila Urungkan atau Ulangi terakhir mengenai editan video, bukan tag.</summary>
+    public EditChange? EditChange { get; private set; }
+
+    public void RecordEdit(Guid videoId, VideoEdit before, VideoEdit after, string? mergeKey = null)
+    {
+        var now = Environment.TickCount64;
+        if (mergeKey is not null && _redo.Count == 0 && _undo.Last?.Value is EditStep last &&
+            last.Key == mergeKey && last.VideoId == videoId && now - last.At < MergeMs)
+        {
+            _undo.Last.Value = last with { After = after, At = now };
+            return;
+        }
+        Push(new EditStep(videoId, before, after, mergeKey, now));
+        _redo.Clear();
+    }
+
     public bool Undo()
     {
-        if (_undo.Last is null) return false;
-        _redo.Push(_events);
-        _events = _undo.Last.Value;
+        if (_undo.Last?.Value is not { } step) return false;
         _undo.RemoveLast();
+        EditChange = null;
+        if (step is EditStep edit)
+        {
+            _redo.Push(edit with { Key = null });
+            EditChange = new(edit.VideoId, edit.Before);
+        }
+        else
+        {
+            _redo.Push(new EventStep(_events));
+            _events = ((EventStep)step).Events;
+        }
         return true;
     }
 
     public bool Redo()
     {
-        if (!_redo.TryPop(out var next)) return false;
-        _undo.AddLast(_events);
-        _events = next;
+        if (!_redo.TryPop(out var step)) return false;
+        EditChange = null;
+        if (step is EditStep edit)
+        {
+            Push(edit);
+            EditChange = new(edit.VideoId, edit.After);
+        }
+        else
+        {
+            Push(new EventStep(_events));
+            _events = ((EventStep)step).Events;
+        }
         return true;
+    }
+
+    private void Push(Step step)
+    {
+        _undo.AddLast(step);
+        if (_undo.Count > HistoryLimit) _undo.RemoveFirst();
     }
 
     private void Close(List<(CodeButton Code, long StartMs, string Team)> items, long nowMs)
@@ -237,8 +287,7 @@ public sealed class TaggingSession
 
     private void Apply(List<MatchEvent> next)
     {
-        _undo.AddLast(_events);
-        if (_undo.Count > HistoryLimit) _undo.RemoveFirst();
+        Push(new EventStep(_events));
         _redo.Clear();
         _events = next;
     }

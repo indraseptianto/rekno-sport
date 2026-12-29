@@ -54,6 +54,16 @@ internal static class SmokeTest
             Capture(window, folder, name, side == 1 ? window.ShowFirstEventDetail : null);
         }
 
+        // Paket proyek: ekspor lalu impor ke database kosong.
+        var package = Path.Combine(folder, "proyek.zip");
+        ProjectPackage.Export(library, match.Id, package, includeVideo: true, null, CancellationToken.None);
+        var other = new Library(Path.Combine(folder, $"{Guid.NewGuid():N}.db"));
+        var imported = ProjectPackage.Import(
+            other, package, Path.Combine(folder, "impor"), null, CancellationToken.None);
+        if (other.LoadEvents(imported.Match.Id).Count != new Library(database).LoadEvents(match.Id).Count ||
+            other.Videos(imported.Match.Id).Any(v => !File.Exists(v.Path)))
+            throw new InvalidOperationException("Paket proyek tidak utuh.");
+
         List<MatchEvent> shown = [.. new Library(database).LoadEvents(match.Id)];
         var stats = new StatsWindow(library, match, shown);
         Capture(stats, folder, "statistik-matrix");

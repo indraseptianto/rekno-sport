@@ -291,6 +291,14 @@ public sealed class Library
         _saved[matchId] = next;
     }
 
+    /// <summary>Menambah banyak baris baru dalam satu transaksi.</summary>
+    internal void AddAll(IEnumerable<object> rows)
+    {
+        using var db = Open();
+        db.AddRange(rows);
+        db.SaveChanges();
+    }
+
     private void Upsert<T>(T entity, Guid id) where T : class
     {
         using var db = Open();

@@ -4,18 +4,25 @@
         Style="{StaticResource AppWindow}"
         Title="Rekno Sport" Width="860" Height="580" MinWidth="680" MinHeight="420">
   <DockPanel Margin="24,20">
-    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+    <DockPanel x:Name="HeaderBar" DockPanel.Dock="Top" Margin="0,0,0,14">
       <Button DockPanel.Dock="Right" Content="Pertandingan baru" Style="{StaticResource Primary}" Click="OnNew"/>
       <Button DockPanel.Dock="Right" Content="Tim dan pemain" Click="OnTeams" Margin="0,0,8,0"/>
+      <Button DockPanel.Dock="Right" Content="Impor proyek" Click="OnImportProject" Margin="0,0,8,0"
+              ToolTip="Membuka paket pertandingan (.zip) dari laptop lain"/>
       <TextBlock Text="Rekno Sport" Style="{StaticResource Heading}" FontSize="30"/>
     </DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <TextBlock Text="Cari" Style="{StaticResource MutedText}" Margin="0,0,10,0"/>
       <TextBox x:Name="SearchBox" TextChanged="OnSearch"/>
     </DockPanel>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+    <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+               Margin="0,8,0,0"/>
+    <StackPanel x:Name="FooterBar" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
+                Margin="0,12,0,0">
       <Button x:Name="DemoButton" Content="Isi data contoh" Click="OnDemo" Margin="0,0,8,0"
               ToolTip="Membuat satu pertandingan contoh dengan video, tag, dan gambar"/>
+      <Button Content="Ekspor proyek" Click="OnExportProject" Margin="0,0,8,0"
+              ToolTip="Menyimpan pertandingan ini jadi satu file .zip"/>
       <Button Content="Ubah data" Click="OnEdit" Margin="0,0,8,0"/>
       <Button Content="Buka pertandingan" Click="OnOpen" IsDefault="True"/>
     </StackPanel>

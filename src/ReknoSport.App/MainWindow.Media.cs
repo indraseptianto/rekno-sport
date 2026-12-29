@@ -170,9 +170,7 @@ public partial class MainWindow
             {
                 if (_video is null || _edit.Zooms.FirstOrDefault(k => k.AtMs == key.AtMs) is not { } now) return;
                 // Panel tidak dibangun ulang agar slider bisa terus diseret.
-                _edit = _edit.ChangeZoom(now.AtMs, e.NewValue, now.X, now.Y);
-                _library.SaveVideoEdit(_video.Id, _edit);
-                Timeline.Edit = _edit;
+                CommitEdit(_edit.ChangeZoom(now.AtMs, e.NewValue, now.X, now.Y), $"zoom:{now.AtMs}");
                 label.Text = $"Keyframe {Format(key.AtMs)}, {e.NewValue:0.0}x";
             };
             EditPanel.Children.Add(label);
@@ -347,9 +345,8 @@ public partial class MainWindow
                 button("Hapus", () =>
                 {
                     StopVoice();
-                    SaveEdit(_edit.RemoveVoiceover(voice.Id), "Rekaman suara dihapus.");
-                    try { File.Delete(voice.File); }
-                    catch (IOException) { /* masih dipakai; dibiarkan */ }
+                    // File suaranya dibiarkan agar penghapusan bisa diurungkan.
+                    SaveEdit(_edit.RemoveVoiceover(voice.Id), "Rekaman suara dihapus. Ctrl+Z untuk mengembalikan.");
                 })
             ]);
     }

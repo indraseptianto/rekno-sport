@@ -148,19 +148,64 @@ public partial class MainWindow
     private void SaveEdit(VideoEdit next, string message)
     {
         if (_video is null) return;
+        CommitEdit(next);
+        Timeline.SelectVideo(_piece, _selectedFreeze);
+        BuildEditPanel();
+        StatusText.Text = message;
+    }
+
+    /// <summary>Menyimpan editan dan mencatatnya di riwayat Urungkan, tanpa membangun ulang panel.</summary>
+    private void CommitEdit(VideoEdit next, string? mergeKey = null)
+    {
+        if (_video is null) return;
+        _session.RecordEdit(_video.Id, _edit, next, mergeKey);
         _edit = next;
+        StoreEdit(_video.Id, next);
+        Timeline.Edit = _edit;
+    }
+
+    private void StoreEdit(Guid videoId, VideoEdit edit)
+    {
         try
         {
-            _library.SaveVideoEdit(_video.Id, _edit);
+            _library.SaveVideoEdit(videoId, edit);
         }
         catch (Exception ex)
         {
             Ui.Error(this, $"Gagal menyimpan: {ex.Message}");
         }
+    }
+
+    // ---- Urungkan dan ulangi ----
+
+    private void UndoRedo(bool redo)
+    {
+        if (IsRecording)
+        {
+            StatusText.Text = "Hentikan rekaman suara dulu.";
+            return;
+        }
+        if (!(redo ? _session.Redo() : _session.Undo())) return;
+        if (_session.EditChange is not { } change)
+        {
+            Persist();
+            return;
+        }
+        StoreEdit(change.VideoId, change.Edit);
+        var done = redo ? "diulang" : "dibatalkan";
+        if (change.VideoId != _video?.Id)
+        {
+            StatusText.Text = $"Editan di video lain {done}.";
+            return;
+        }
+        StopVoice();
+        CancelAim();
+        (_edit, _piece, _selectedFreeze, _selectedZoom, _frozen, _doneFreezeMs) =
+            (change.Edit, null, null, null, null, null);
         Timeline.Edit = _edit;
-        Timeline.SelectVideo(_piece, _selectedFreeze);
+        Timeline.SelectVideo(null, null);
         BuildEditPanel();
-        StatusText.Text = message;
+        StatusText.Text = $"Editan video {done}.";
     }
 
     private void SelectPiece(long ms)
@@ -187,7 +232,6 @@ public partial class MainWindow
             StatusText.Text = "Sudah ada potongan di situ, atau terlalu dekat ujung video.";
             return;
         }
-        _edit = next;
         var piece = next.Pieces(DurationMs).First(p => p.StartMs == ms);
         (_piece, _selectedFreeze) = (new Span(piece.StartMs, piece.EndMs), null);
         SaveEdit(next, $"Video dipotong di {Format(ms)}. Pilih bagian di strip video.");
@@ -323,9 +367,7 @@ public partial class MainWindow
             label.Text = $"Ditahan {_freezeSeconds} detik";
             if (selected is null || _video is null) return;
             // Panel tidak dibangun ulang agar slider bisa terus diseret.
-            _edit = _edit.SetFreeze(selected.AtMs, _freezeSeconds * 1000L);
-            _library.SaveVideoEdit(_video.Id, _edit);
-            Timeline.Edit = _edit;
+            CommitEdit(_edit.SetFreeze(selected.AtMs, _freezeSeconds * 1000L), $"freeze:{selected.AtMs}");
         };
         EditPanel.Children.Add(label);
         EditPanel.Children.Add(slider);
@@ -350,10 +392,8 @@ public partial class MainWindow
                 _edit.SpeedAt(piece.StartMs) == _edit.SpeedAt(piece.StartMs - 1))
                 row.Children.Add(Action("Gabung dengan sebelumnya", () =>
                 {
-                    var next = _edit.Join(piece.StartMs);
-                    _edit = next;
-                    _piece = PieceAt(piece.StartMs);
-                    SaveEdit(next, "Potongan digabung.");
+                    SaveEdit(_edit.Join(piece.StartMs), "Potongan digabung.");
+                    SelectPiece(piece.StartMs);
                 }));
             if (!removed)
                 row.Children.Add(Action("Simpan bagian ini jadi video", async () => await ExportEditAsync(piece)));
@@ -551,8 +591,18 @@ public partial class MainWindow
         if (_session.Events.Count != count + 1) throw new InvalidOperationException("Tempel gagal.");
         if (Timeline.BuildMenu(new Point(Timeline.XOf(duration / 8), 30)).Items.Count < 3)
             throw new InvalidOperationException("Menu klik kanan kosong.");
-        _session.Undo();
-        Persist();
+        UndoRedo(false);
+        if (_session.Events.Count != count) throw new InvalidOperationException("Urungkan tempel gagal.");
+
+        // Urungkan juga berlaku untuk editan video.
+        FreezeAt(duration * 7 / 16, 4_000);
+        UndoRedo(false);
+        if (_library.LoadVideoEdit(_video!.Id).Freezes.Count != 2)
+            throw new InvalidOperationException("Urungkan frame beku gagal.");
+        UndoRedo(true);
+        if (_library.LoadVideoEdit(_video!.Id).Freezes.Count != 3)
+            throw new InvalidOperationException("Ulangi frame beku gagal.");
+        UndoRedo(false);
         SideTabs.SelectedItem = EditTab;
     }
 }
