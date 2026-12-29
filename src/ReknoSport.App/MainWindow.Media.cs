@@ -132,7 +132,7 @@ public partial class MainWindow
         }
         var centre = new Point(area.Left + x * area.Width, area.Top + y * area.Height);
         var middle = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
-        var matrix = new Matrix(scale, 0, 0, scale, middle.X - centre.X * scale, middle.Y - centre.Y * scale);
+        var matrix = new System.Windows.Media.Matrix(scale, 0, 0, scale, middle.X - centre.X * scale, middle.Y - centre.Y * scale);
         if (Stage.RenderTransform is MatrixTransform old && old.Matrix == matrix) return;
         Stage.RenderTransform = new MatrixTransform(matrix);
         Viewport.Clip = new RectangleGeometry(area);
