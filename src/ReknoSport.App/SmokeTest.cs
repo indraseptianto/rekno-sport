@@ -192,6 +192,18 @@ internal static class SmokeTest
             cutting.RunEditSmoke();
         });
 
+        // Slow motion, zoom, dan rekaman suara (nada uji sebagai pengganti mikrofon).
+        var tone = Path.Combine(folder, "suara.wav");
+        using (var ffmpeg = System.Diagnostics.Process.Start(Ffmpeg.Find(),
+                   ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=660:d=3", tone])!)
+            ffmpeg.WaitForExit();
+        var rich = new MainWindow(library, match);
+        Capture(rich, folder, "zoom-suara", () =>
+        {
+            Wait(rich.FilmstripTask);
+            rich.RunMediaSmoke(tone);
+        });
+
         // Ekspor hasil edit: bagian dibuang hilang, frame beku menambah panjang.
         var edit = library.LoadVideoEdit(video.Id);
         var full = Wait(exporter.DurationAsync(video.Path, default)).TotalMilliseconds;
@@ -200,7 +212,10 @@ internal static class SmokeTest
             .Where(x => x.VideoId == video.Id).SelectMany(x => x.Drawings)
             .Where(s => edit.RemovedAt(s.TimeMs) is null && edit.FreezeNear(s.TimeMs) is null)
             .Sum(s => s.FreezeMs);
-        var edited = Wait(cutting.RenderEditAsync(
+        // Slow motion memanjangkan bagiannya.
+        var slowedMs = edit.Speeds.Sum(s => (s.EndMs - s.StartMs) * (1 / s.Factor - 1));
+        heldMs += (long)slowedMs;
+        var edited = Wait(rich.RenderEditAsync(
             Ffmpeg.Find(), Path.Combine(folder, "hasil-edit.mp4"), null, 720, null, default));
         var editedMs = Wait(exporter.DurationAsync(edited, default)).TotalMilliseconds;
         Console.WriteLine($"Hasil edit {editedMs} ms, harapan {full - removedMs + heldMs} ms.");

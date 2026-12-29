@@ -78,6 +78,9 @@ public sealed class TimelineView : FrameworkElement
     public event Action<long>? RemovePieceRequested;
     public event Action<long>? RestorePieceRequested;
 
+    public event Action<long>? ZoomClicked;
+    public event Action<Guid>? VoiceClicked;
+
     public bool CanPaste { get; set; }
 
     public VideoEdit Edit
@@ -315,6 +318,31 @@ public sealed class TimelineView : FrameworkElement
             dc.DrawRectangle(Danger, null, new Rect(area.Left, top + height - 3, area.Width, 3));
             if (area.Width > 56) dc.DrawText(text("Dibuang", 11, Muted, "Segoe UI"), new Point(area.Left + 6, top + 10));
         }
+        foreach (var speed in _edit.Speeds)
+        {
+            var area = new Rect(XOf(speed.StartMs), top, Math.Max(1, (speed.EndMs - speed.StartMs) * Scale), 4);
+            dc.DrawRectangle(Slow, null, area);
+            dc.DrawRectangle(Slow, null, new Rect(area.Left + 2, top + 4, 34, 15));
+            dc.DrawText(text($"{speed.Factor:0.##}x", 10, Ink, "Segoe UI"), new Point(area.Left + 5, top + 4));
+        }
+        foreach (var key in _edit.Zooms)
+        {
+            var x = XOf(key.AtMs);
+            var y = top + height / 2 + 1;
+            var diamond = new StreamGeometry();
+            using (var path = diamond.Open())
+            {
+                path.BeginFigure(new Point(x, y - 6), true, true);
+                path.PolyLineTo([new(x + 6, y), new(x, y + 6), new(x - 6, y)], true, true);
+            }
+            dc.DrawGeometry(key.Scale > 1 ? Accent : Brushes.White, new Pen(Ink, 1), diamond);
+        }
+        foreach (var voice in _edit.Voiceovers)
+        {
+            var badge = VoiceBadge(voice);
+            dc.DrawRoundedRectangle(Voice, null, badge, 3, 3);
+            dc.DrawText(text($"Suara {voice.LengthMs / 1000}s", 10, Ink, "Segoe UI"), new Point(badge.Left + 4, badge.Top));
+        }
         foreach (var split in _edit.Splits)
             dc.DrawRectangle(Brushes.White, new Pen(Ink, 1), new Rect(XOf(split) - 1.5, top - 1, 3, height + 2));
         if (_piece is { } piece)
@@ -331,6 +359,11 @@ public sealed class TimelineView : FrameworkElement
                 new Point(badge.Left + 5, badge.Top + 2));
         }
     }
+
+    private static readonly Brush Slow = Solid(0xC9, 0x9B, 0xFF);
+    private static readonly Brush Voice = Solid(0x6E, 0xE7, 0xA8);
+
+    private Rect VoiceBadge(Voiceover voice) => new(XOf(voice.AtMs), Ruler + Strip - 18, 58, 14);
 
     private Rect FreezeBadge(Freeze freeze) => new(XOf(freeze.AtMs), Ruler + Strip / 2 - 6, 54, 19);
 
@@ -363,6 +396,19 @@ public sealed class TimelineView : FrameworkElement
         {
             SeekRequested?.Invoke(freeze.AtMs);
             FreezeClicked?.Invoke(freeze.AtMs);
+            return;
+        }
+        if (_edit.Voiceovers.LastOrDefault(v => VoiceBadge(v).Contains(point)) is { } voice)
+        {
+            SeekRequested?.Invoke(voice.AtMs);
+            VoiceClicked?.Invoke(voice.Id);
+            return;
+        }
+        if (Math.Abs(point.Y - (Ruler + 2 + (Strip - 6) / 2 + 1)) <= 8 &&
+            _edit.Zooms.FirstOrDefault(k => Math.Abs(point.X - XOf(k.AtMs)) <= 7) is { } key)
+        {
+            SeekRequested?.Invoke(key.AtMs);
+            ZoomClicked?.Invoke(key.AtMs);
             return;
         }
         var hit = point.Y >= Ruler + Strip ? HitClip(point) : null;

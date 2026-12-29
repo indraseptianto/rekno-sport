@@ -48,6 +48,23 @@ public partial class MainWindow
             SelectFreeze(at);
             SideTabs.SelectedItem = EditTab;
         };
+        Timeline.ZoomClicked += at =>
+        {
+            SelectZoom(at);
+            SideTabs.SelectedItem = EditTab;
+        };
+        Timeline.VoiceClicked += _ =>
+        {
+            BuildEditPanel();
+            SideTabs.SelectedItem = EditTab;
+        };
+        System.Windows.Media.CompositionTarget.Rendering += OnRenderZoom;
+        Closed += (_, _) =>
+        {
+            System.Windows.Media.CompositionTarget.Rendering -= OnRenderZoom;
+            StopRecording();
+            StopVoice();
+        };
         BuildEditPanel();
     }
 
@@ -117,6 +134,10 @@ public partial class MainWindow
 
     private void LoadEdit(Guid videoId)
     {
+        StopRecording();
+        StopVoice();
+        CancelAim();
+        _selectedZoom = null;
         _edit = _library.LoadVideoEdit(videoId);
         (_piece, _selectedFreeze, _frozen, _doneFreezeMs, _lastTickMs) = (null, null, null, null, 0);
         Timeline.Edit = _edit;
@@ -205,10 +226,15 @@ public partial class MainWindow
         SaveEdit(_edit.Restore(span), "Bagian dikembalikan.");
     }
 
-    /// <summary>Dipanggil tiap tick: melompati bagian yang dibuang dan menahan frame beku.</summary>
+    /// <summary>
+    /// Dipanggil tiap tick: melompati bagian yang dibuang, menahan frame beku, mengatur slow motion,
+    /// dan memulai rekaman suara pada waktunya.
+    /// </summary>
     private void PlayEdit()
     {
         if (_video is null) return;
+        var now = NowMs;
+        ApplySpeed(_frozen?.AtMs ?? now);
         if (_frozen is { } held)
         {
             if (Environment.TickCount64 < _frozenUntil) return;
@@ -217,7 +243,6 @@ public partial class MainWindow
             Video.Play();
             return;
         }
-        var now = NowMs;
         if (!_playing)
         {
             (_lastTickMs, _doneFreezeMs) = (now, null);
@@ -231,10 +256,14 @@ public partial class MainWindow
             return;
         }
         if (_doneFreezeMs is { } done && Math.Abs(now - done) > 1_000) _doneFreezeMs = null;
-        // Lompatan jauh (mencari posisi) tidak memicu frame beku yang terlewati.
-        var freeze = now - _lastTickMs < 1_500
-            ? _edit.Freezes.FirstOrDefault(f => f.AtMs >= _lastTickMs && f.AtMs <= now && f.AtMs != _doneFreezeMs)
+        // Lompatan jauh (mencari posisi) tidak memicu yang terlewati.
+        var continuous = now - _lastTickMs < 1_500;
+        var freeze = continuous
+            ? Holds().FirstOrDefault(f => f.AtMs >= _lastTickMs && f.AtMs <= now && f.AtMs != _doneFreezeMs)
             : null;
+        if (continuous && !IsRecording &&
+            _edit.Voiceovers.FirstOrDefault(v => v.AtMs >= _lastTickMs && v.AtMs <= now && v.Id != _playingVoice) is { } voice)
+            PlayVoice(voice);
         _lastTickMs = now;
         if (freeze is null) return;
         Video.Pause();
@@ -329,6 +358,10 @@ public partial class MainWindow
                 row.Children.Add(Action("Simpan bagian ini jadi video", async () => await ExportEditAsync(piece)));
         }
 
+        AddSpeedSection(Heading, Row, Action, Muted);
+        AddZoomSection(Heading, Row, Action, Muted);
+        AddVoiceSection(Heading, Row, Action, Muted);
+
         if (_edit.Freezes.Count > 0)
         {
             Heading("Daftar frame beku");
@@ -360,7 +393,7 @@ public partial class MainWindow
         Row(size, export);
         EditPanel.Children.Add(Muted(_edit.IsEmpty
             ? "Potong atau bekukan dulu, lalu hasilnya bisa diekspor."
-            : "File asli tidak diubah. Gambar ikut masuk ke hasil."));
+            : "File asli tidak diubah. Gambar, slow motion, zoom, dan suara ikut masuk ke hasil."));
     }
 
     private async Task ExportEditAsync(Span? only)
@@ -417,16 +450,31 @@ public partial class MainWindow
         var folder = Ffmpeg.TempFolder();
         try
         {
-            var clips = await Ffmpeg.PrepareStillsAsync(
-                items.Select(i => new ExportClip(i, video.Path)).ToList(), folder, token);
-            var outputs = await Ffmpeg.Exporter(ffmpeg).ExportAsync(clips, new ExportOptions
+            var clips = await Ffmpeg.PrepareStillsAsync(items.Select(i => new ExportClip(i, video.Path)
             {
-                OutputFolder = Path.GetDirectoryName(Path.GetFullPath(file))!,
+                Speed = _edit.SpeedAt(i.StartMs),
+                Zoom = _edit.Zooms.Count > 0 ? _edit : null,
+                Clamp = true
+            }).ToList(), folder, token);
+            var exporter = Ffmpeg.Exporter(ffmpeg);
+            // Rekaman suara di bagian yang ikut diekspor, pada waktu hasilnya.
+            var voices = _edit.Voiceovers
+                .Where(v => File.Exists(v.File) && items.Any(i => v.AtMs >= i.StartMs && v.AtMs < i.EndMs))
+                .Select(v => (v.File, AtMs: _edit.OutputMs(items, v.AtMs), v.LengthMs)).ToList();
+            var outputs = await exporter.ExportAsync(clips, new ExportOptions
+            {
+                OutputFolder = voices.Count == 0 ? Path.GetDirectoryName(Path.GetFullPath(file))! : folder,
                 Name = Path.GetFileNameWithoutExtension(file),
                 Height = height,
                 ShowCode = false, ShowPlayers = false, ShowMinute = false
             }, progress, token);
-            return outputs[0];
+            if (voices.Count == 0) return outputs[0];
+            var target = Path.GetFullPath(file);
+            for (var i = 2; File.Exists(target); i++)
+                target = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!,
+                    $"{Path.GetFileNameWithoutExtension(file)} ({i}).mp4");
+            await exporter.MixVoiceoversAsync(outputs[0], voices, target, token);
+            return target;
         }
         finally
         {

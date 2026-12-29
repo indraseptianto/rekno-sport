@@ -223,10 +223,22 @@
     </DockPanel>
 
     <Grid Background="Black">
-      <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual"
-                    ScrubbingEnabled="True" Stretch="Uniform"
-                    MediaOpened="OnMediaOpened" MediaFailed="OnMediaFailed"/>
-      <local:FollowOverlay x:Name="Moving"/>
+      <Grid x:Name="Viewport">
+        <Grid x:Name="Stage">
+          <MediaElement x:Name="Video" LoadedBehavior="Manual" UnloadedBehavior="Manual"
+                        ScrubbingEnabled="True" Stretch="Uniform"
+                        MediaOpened="OnMediaOpened" MediaFailed="OnMediaFailed"/>
+          <local:FollowOverlay x:Name="Moving"/>
+        </Grid>
+      </Grid>
+      <!-- Menangkap klik saat memilih pusat zoom. -->
+      <Border x:Name="Aim" Background="Transparent" Cursor="Cross" Visibility="Collapsed"
+              MouseLeftButtonDown="OnAim">
+        <Border Background="#E6141619" CornerRadius="4" Padding="12,6" HorizontalAlignment="Center"
+                VerticalAlignment="Top" Margin="0,10">
+          <TextBlock Text="Klik titik yang mau diperbesar. Esc untuk batal."/>
+        </Border>
+      </Border>
       <StackPanel x:Name="EmptyVideo" HorizontalAlignment="Center" VerticalAlignment="Center">
         <TextBlock Text="Belum ada video pertandingan" Style="{StaticResource Heading}" FontSize="20"
                    HorizontalAlignment="Center"/>

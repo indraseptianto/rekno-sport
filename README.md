@@ -71,6 +71,8 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Ctrl+C` / `Ctrl+V` | Salin klip, tempel di posisi video |
 | `Ctrl+B` | Potong video di posisi sekarang |
 | `Ctrl+F` | Bekukan frame di posisi sekarang |
+
+Tab **Edit** juga berisi slow motion per bagian, zoom dengan keyframe, dan rekam voiceover.
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | Huruf dan angka | Tombol kode sesuai template |
 

@@ -649,7 +649,7 @@ public partial class MainWindow : Window
     private void OnSpeedChanged(object sender, SelectionChangedEventArgs e)
     {
         // Video bisa masih null saat InitializeComponent.
-        if (Video is not null && SpeedBox.SelectedItem is double speed) Video.SpeedRatio = speed;
+        if (Video is not null && SpeedBox.SelectedItem is double) ApplySpeed(NowMs);
     }
 
     private void OnFavorite(object sender, RoutedEventArgs e) => Change(_session.ToggleFavorite);
@@ -775,6 +775,9 @@ public partial class MainWindow : Window
 
     private void Open(Video video)
     {
+        // Rekaman suara harus selesai selagi video lama masih aktif.
+        StopRecording();
+        StopVoice();
         if (_video is not null)
         {
             _session.StopAll(NowMs);
@@ -859,14 +862,23 @@ public partial class MainWindow : Window
     private void TogglePlay()
     {
         _frozen = null;
+        // Menjeda saat merekam berarti rekaman selesai.
+        if (IsRecording)
+        {
+            StopRecording();
+            return;
+        }
         if (_playing) Video.Pause(); else Video.Play();
         _playing = !_playing;
+        if (_playing) ResumeVoice(); else PauseVoice();
     }
 
     private void Seek(long deltaMs) => SeekTo(NowMs + deltaMs);
 
     private void SeekTo(long ms)
     {
+        StopRecording();
+        StopVoice();
         // Mencari posisi lain mengakhiri frame beku yang sedang ditahan.
         if (_frozen is not null)
         {
@@ -1057,6 +1069,11 @@ public partial class MainWindow : Window
         }
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         e.Handled = true;
+        if (e.Key == Key.Escape && Aim.Visibility == Visibility.Visible)
+        {
+            CancelAim();
+            return;
+        }
 
         if (ctrl && e.Key == Key.C) CopySelected();
         else if (ctrl && e.Key == Key.V) { if (!e.IsRepeat) Paste(NowMs); }

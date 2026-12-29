@@ -78,3 +78,10 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 3. Tekan `Ctrl+F`, atur lama beku 2-30 detik di tab **Edit**. Putar dari sebelum titik itu: gambar berhenti selama waktu tersebut.
 4. Tab **Edit**, **Ekspor video**. Periksa hasilnya: bagian yang dibuang tidak ada, frame beku sesuai lamanya.
 5. **Lainnya**: ekspor lalu impor lagi Excel dan JSON. Excel buatan sendiri cukup berkolom `Kode`, `Mulai`, `Selesai` (detik atau `mm:ss`).
+
+## I. Slow motion, zoom, voiceover
+
+1. Klik bagian di strip video, tab **Edit**, pilih `0,5x`. Atau **Perlambat 5 detik dari sini**. Putar: bagian itu melambat.
+2. **Zoom di sini**, klik titik di video. Putar dari sedikit sebelumnya: gambar membesar halus, tahan 3 detik, lalu kembali. Ubah besarnya lewat slider.
+3. **Rekam voiceover**, bicara sambil video berjalan, lalu **Berhenti merekam**. Putar ulang: suara terdengar dan suara asli mengecil. Bila mikrofon tidak jalan, periksa izin mikrofon di Windows.
+4. **Ekspor video**: periksa slow motion, zoom, dan apakah suara pas dengan gambarnya.
