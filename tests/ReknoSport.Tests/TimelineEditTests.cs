@@ -1,3 +1,4 @@
+using Xunit;
 using ReknoSport.Domain;
 
 namespace ReknoSport.Tests;
