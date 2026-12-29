@@ -176,6 +176,14 @@ internal static class SmokeTest
             editing.SideTabs.SelectedIndex = 0;
         });
 
+        // Tampilan saat kode sedang diseret ke timeline.
+        var dragging = new MainWindow(library, match);
+        Capture(dragging, folder, "seret-kode", () =>
+        {
+            Wait(dragging.FilmstripTask);
+            dragging.Timeline.PreviewDrop("Tembakan", gol.StartMs + 2_000);
+        });
+
         var item = PlaylistItem.From(gol, library.Players(match.OurTeamId), library.Periods(match.Id));
         var stills = Path.Combine(folder, "beku");
         var clips = Wait(Ffmpeg.PrepareStillsAsync([new ExportClip(item, video.Path)], stills));

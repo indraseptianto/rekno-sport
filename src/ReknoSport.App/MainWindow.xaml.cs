@@ -81,6 +81,8 @@ public partial class MainWindow : Window
             _session.AdjustTimes(id, start, end);
             Persist();
         };
+        Timeline.DeleteRequested += DeleteClips;
+        Timeline.CodeDropped += DropCode;
         TimelineScroll.SizeChanged += (_, _) => ResizeTimeline();
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
@@ -235,6 +237,22 @@ public partial class MainWindow : Window
         };
         button.Style = (Style)FindResource(typeof(Button));
         button.Click += (_, _) => Press(code);
+        button.ToolTip = $"{code.Name}: klik untuk menandai, atau seret ke timeline";
+        Point? pressed = null;
+        button.PreviewMouseLeftButtonDown += (_, e) => pressed = e.GetPosition(button);
+        button.PreviewMouseLeftButtonUp += (_, _) => pressed = null;
+        button.PreviewMouseMove += (_, e) =>
+        {
+            if (pressed is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+            var moved = e.GetPosition(button) - start;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            pressed = null;
+            // Lepas tombol dulu supaya seretan tidak dihitung sebagai klik.
+            button.ReleaseMouseCapture();
+            BottomTabs.SelectedIndex = 0;
+            DragDrop.DoDragDrop(button, new DataObject(TimelineView.CodeFormat, code.Name), DragDropEffects.Copy);
+        };
         return button;
     }
 
@@ -247,6 +265,26 @@ public partial class MainWindow : Window
         }
         _session.Press(code, NowMs, Team);
         Persist();
+    }
+
+    private void DropCode(string name, long ms)
+    {
+        if (_video is null || _codes.FirstOrDefault(c => c.Name == name) is not { } code)
+        {
+            StatusText.Text = "Tambah video dulu.";
+            return;
+        }
+        var id = _session.Insert(code, ms, Team);
+        Persist();
+        SelectEvent(id);
+        SeekTo(_session.Events.First(e => e.Id == id).StartMs);
+    }
+
+    private void DeleteClips(IReadOnlyCollection<Guid> ids)
+    {
+        _session.Delete(ids);
+        Persist();
+        StatusText.Text = $"{ids.Count} klip dihapus. Ctrl+Z untuk mengembalikan.";
     }
 
     private void SaveEvents()
@@ -1025,6 +1063,11 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Enter) { _session.StopAll(NowMs); Persist(); }
         else if (e.Key == Key.Escape) { _session.CancelLastRecording(); Refresh(); }
         else if (e.Key == Key.Back) DeleteLast();
+        else if (e.Key == Key.Delete)
+        {
+            // Hanya klip yang dipilih, bukan "yang terakhir dibuat".
+            if (EventList.SelectedItem is EventItem item) DeleteClips([item.Id]);
+        }
         else if (!e.IsRepeat && FindCode(e.Key) is { } code) Press(code);
         else e.Handled = false;
     }
@@ -1072,5 +1115,13 @@ public partial class MainWindow : Window
         Change(id => _session.SetLabel(id, new EventLabel("Hasil", "Berhasil")));
         Change(_session.ToggleFavorite);
         if (PlayerPanel.Children.Count == 0) throw new InvalidOperationException("Strip pemain kosong.");
+
+        // Seret kode ke timeline, lalu hapus lagi.
+        var count = _session.Events.Count;
+        DropCode("Tembakan", 1_200_000);
+        if (_session.Events.Count != count + 1 && _video is not null)
+            throw new InvalidOperationException("Klip yang diseret tidak masuk timeline.");
+        if (_video is not null) DeleteClips([_session.LastCreatedId!.Value]);
+        if (_session.Events.Count != count) throw new InvalidOperationException("Klip tidak terhapus.");
     }
 }

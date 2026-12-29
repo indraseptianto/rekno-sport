@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ReknoSport.Domain;
@@ -52,6 +53,17 @@ public sealed class TimelineView : FrameworkElement
     public event Action<Guid, long, long>? Adjusted;
     /// <summary>Faktor zoom dan posisi kursor (Ctrl+scroll).</summary>
     public event Action<double, double>? ZoomRequested;
+    /// <summary>Klip yang diminta dihapus lewat klik kanan.</summary>
+    public event Action<IReadOnlyCollection<Guid>>? DeleteRequested;
+    /// <summary>Kode dari panel samping dijatuhkan pada waktu tertentu.</summary>
+    public event Action<string, long>? CodeDropped;
+
+    /// <summary>Format data seret-lepas untuk nama kode.</summary>
+    public const string CodeFormat = "ReknoSport.Code";
+
+    private (string Code, long Ms)? _ghost;
+
+    public TimelineView() => AllowDrop = true;
 
     private static Brush Solid(byte r, byte g, byte b)
     {
@@ -194,6 +206,18 @@ public sealed class TimelineView : FrameworkElement
             }
         }
 
+        if (_ghost is { } ghost)
+        {
+            var x = XOf(ghost.Ms);
+            dc.DrawRectangle(Accent, null, new Rect(x - 1, 0, 2, ActualHeight));
+            var label = Text($"{ghost.Code}  {ghost.Ms / 60000:00}:{ghost.Ms / 1000 % 60:00}", 12, Ink);
+            var tag = new Rect(x + 4, Ruler + 8, label.Width + 16, 24);
+            // Di ujung kanan, label pindah ke kiri garis.
+            if (tag.Right > right) tag.X = x - tag.Width - 4;
+            dc.DrawRoundedRectangle(Accent, null, tag, 4, 4);
+            dc.DrawText(label, new Point(tag.X + 8, tag.Y + 3));
+        }
+
         var head = XOf(Math.Min(_positionMs, _durationMs));
         dc.DrawRectangle(Brushes.White, null, new Rect(head - 1, 8, 2, Math.Max(0, ActualHeight - 8)));
         dc.DrawRoundedRectangle(Accent, null, new Rect(head - 7, 0, 14, 14), 4, 4);
@@ -328,6 +352,71 @@ public sealed class TimelineView : FrameworkElement
         if (_moved && (start, end) != (clip.StartMs, clip.EndMs))
             Adjusted?.Invoke(clip.Id, start - clip.StartMs, end - clip.EndMs);
         else InvalidateVisual();
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        if (IsDragging) return;
+        var point = e.GetPosition(this);
+        var onLabel = point.X < _offset + LabelWidth;
+        var clip = !onLabel && point.Y >= Ruler + Strip ? HitClip(point)?.Event : null;
+        var row = (int)Math.Floor((point.Y - Ruler - Strip) / RowHeight);
+        var code = clip?.Code ?? (row >= 0 && row < _rows.Count ? _rows[row] : null);
+        if (code is null) return;
+
+        var menu = new ContextMenu { PlacementTarget = this };
+        if (clip is not null)
+        {
+            _selected = clip.Id;
+            Selected?.Invoke(clip.Id);
+            InvalidateVisual();
+            var one = new MenuItem { Header = "Hapus klip ini", InputGestureText = "Delete" };
+            one.Click += (_, _) => DeleteRequested?.Invoke([clip.Id]);
+            menu.Items.Add(one);
+        }
+        var ids = _events.Where(x => x.Code == code).Select(x => x.Id).ToList();
+        var all = new MenuItem { Header = $"Hapus semua klip {code} ({ids.Count})" };
+        all.Click += (_, _) => DeleteRequested?.Invoke(ids);
+        menu.Items.Add(all);
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        e.Handled = true;
+        if (e.Data.GetData(CodeFormat) is not string code)
+        {
+            e.Effects = DragDropEffects.None;
+            return;
+        }
+        e.Effects = DragDropEffects.Copy;
+        _ghost = (code, DropTime(e.GetPosition(this).X));
+        InvalidateVisual();
+    }
+
+    protected override void OnDragLeave(DragEventArgs e)
+    {
+        _ghost = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnDrop(DragEventArgs e)
+    {
+        e.Handled = true;
+        _ghost = null;
+        InvalidateVisual();
+        if (e.Data.GetData(CodeFormat) is string code) CodeDropped?.Invoke(code, DropTime(e.GetPosition(this).X));
+    }
+
+    // Menempel ke playhead bila dekat.
+    private long DropTime(double x) =>
+        Math.Abs(x - XOf(_positionMs)) <= SnapPixels ? _positionMs : Ms(Math.Max(x, _offset + LabelWidth));
+
+    internal void PreviewDrop(string code, long ms)
+    {
+        _ghost = (code, ms);
+        InvalidateVisual();
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)

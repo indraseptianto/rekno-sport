@@ -129,12 +129,12 @@
                     IsMoveToPointEnabled="True" VerticalAlignment="Center" ValueChanged="OnZoomChanged"/>
             <TextBlock DockPanel.Dock="Right" Text="Zoom" Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
             <TextBlock Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
-                       Text="Seret klip untuk menggeser, tarik ujungnya untuk memotong, Ctrl+scroll untuk zoom."/>
+                       Text="Seret kode dari panel kanan ke sini. Delete atau klik kanan untuk menghapus. Ctrl+scroll untuk zoom."/>
           </DockPanel>
           <ScrollViewer x:Name="TimelineScroll" Focusable="False" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll"
                         PreviewMouseWheel="OnTimelineWheel">
-            <local:TimelineView x:Name="Timeline" VerticalAlignment="Top" HorizontalAlignment="Left"/>
+            <local:TimelineView x:Name="Timeline" HorizontalAlignment="Left"/>
           </ScrollViewer>
         </DockPanel>
       </TabItem>

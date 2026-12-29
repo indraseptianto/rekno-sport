@@ -64,3 +64,9 @@ Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playl
 ## Kalau ada masalah
 
 Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder data**).
+
+## G. Hapus dan seret di timeline
+
+1. Seret petak kode (misalnya **Tembakan**) dari panel kanan ke timeline. Garis kuning menunjukkan waktu jatuhnya; lepas, klipnya muncul di baris kode itu.
+2. Klik klip lalu tekan `Delete`. `Ctrl+Z` mengembalikan.
+3. Klik kanan klip atau nama baris: **Hapus klip ini** atau **Hapus semua klip** di baris itu.

@@ -45,6 +45,17 @@ public sealed class TaggingSession
         _open.Add((code, Math.Max(0, nowMs - code.LeadMs), team));
     }
 
+    /// <summary>Klip yang diseret ke timeline: mulai tepat di titik jatuhnya.</summary>
+    public Guid Insert(CodeButton code, long startMs, string team = "")
+    {
+        // Kode kontinu tidak punya panjang tetap; beri 10 detik, bisa dipotong dari ujungnya.
+        var length = code.Mode == CodeMode.Instant ? code.LeadMs + code.LagMs : 10_000;
+        if (length <= 0) length = 10_000;
+        var start = Math.Max(0, Math.Min(startMs, DurationMs - length));
+        Commit([Create(code.Name, start, start + length, team)]);
+        return LastCreatedId!.Value;
+    }
+
     public void StopAll(long nowMs) => Close(_open.ToList(), nowMs);
 
     /// <summary>Membatalkan rekaman kontinu yang paling baru dimulai.</summary>
@@ -125,6 +136,13 @@ public sealed class TaggingSession
     {
         if (_events.All(e => e.Id != id)) return;
         Apply(_events.Where(e => e.Id != id).ToList());
+    }
+
+    /// <summary>Hapus banyak event sekaligus; satu langkah Urungkan.</summary>
+    public void Delete(IReadOnlyCollection<Guid> ids)
+    {
+        if (!_events.Any(e => ids.Contains(e.Id))) return;
+        Apply(_events.Where(e => !ids.Contains(e.Id)).ToList());
     }
 
     /// <summary>Menambah label, atau mengganti label lain dalam grup yang sama.</summary>

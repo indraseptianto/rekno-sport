@@ -67,6 +67,7 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Enter` | Hentikan semua rekaman kontinu |
 | `Esc` | Batalkan rekaman terakhir |
 | `Backspace` | Hapus tag terakhir |
+| `Delete` | Hapus klip yang dipilih di timeline |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | Huruf dan angka | Tombol kode sesuai template |
 
