@@ -92,6 +92,34 @@ internal static class SmokeTest
         if (saved.Count != 4) throw new InvalidOperationException($"Harusnya 4 event tersimpan, ada {saved.Count}.");
     }
 
+    /// <summary>Video presentasi sungguhan: slide, gambar, slow motion, dan transisi.</summary>
+    private static void CheckReel(
+        string folder, Library library, Match match, Video video, List<MatchEvent> events)
+    {
+        var playlist = new Playlist
+        {
+            MatchId = match.Id, Name = "Presentasi uji",
+            Items = [.. events.Where(e => e.Drawings.Count > 0).Concat(events.Where(e => e.Drawings.Count == 0).Take(1))
+                .Select(e => PlaylistItem.From(e, [], []) with { Note = "Catatan pelatih untuk klip ini" })]
+        };
+        var previous = library.LoadVideoEdit(video.Id);
+        var first = playlist.Items[0];
+        library.SaveVideoEdit(video.Id, new VideoEdit().SetSpeed(
+            new Span(first.StartMs, first.StartMs + 1_000), 0.5, video.DurationMs > 0 ? video.DurationMs : long.MaxValue));
+        var card = Path.Combine(folder, "slide-presentasi.png");
+        SlideRenderer.Save(card, first.Title, "Menit 12, 9 Budi", first.Note, "1");
+        var settings = new ReelSettings("Presentasi uji", "Garuda vs Elang", true, true, true, true, 720);
+        var (file, skipped) = Wait(Reel.RenderAsync(
+            library, playlist, settings, Path.Combine(folder, "presentasi-video"), Ffmpeg.Find(),
+            new Progress<string>(), default));
+        var length = Wait(Ffmpeg.Exporter(Ffmpeg.Find()).DurationAsync(file, default));
+        var minimum = playlist.Items.Sum(i => i.EndMs - i.StartMs) + 3_000 * (playlist.Items.Count + 1);
+        if (skipped != 0 || length.TotalMilliseconds < minimum)
+            throw new InvalidOperationException($"Video presentasi terlalu pendek: {length}.");
+        library.SaveVideoEdit(video.Id, previous);
+        Capture(new ReelWindow(library, match, playlist), folder, "video-presentasi");
+    }
+
     /// <summary>Data contoh, editor gambar, dan ekspor beku sungguhan bila FFmpeg tersedia.</summary>
     private static void CheckDrawing(string folder)
     {
@@ -176,6 +204,8 @@ internal static class SmokeTest
             Wait(correct.Ready);
             correct.ShowStep(40);
         });
+
+        CheckReel(folder, library, match, video, events);
 
         // Timeline dengan strip gambar, klip terpilih, dan zoom.
         var editing = new MainWindow(library, match);

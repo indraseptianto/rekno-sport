@@ -93,3 +93,11 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 3. Ulangi dengan jawaban **Tidak**. Di laptop lain, aplikasi akan meminta lokasi video.
 4. Potong, buang satu bagian, bekukan, lalu tekan `Ctrl+Z` berkali-kali dan `Ctrl+Y`. Urutannya harus sama dengan urutan kerja, termasuk tag.
 5. Hapus rekaman suara, lalu `Ctrl+Z`: rekamannya harus kembali.
+
+## K. Video presentasi
+
+1. Buka **Playlist**, isi beberapa klip, lalu klik **Video presentasi**.
+2. Periksa judul dan keterangan, lalu **Buat video**.
+3. Tonton hasilnya: slide pembuka, slide tiap klip, transisi pudar, dan klipnya.
+4. Beri slow motion, zoom, atau rekam suara di salah satu klip dari tab **Edit**, lalu buat lagi. Semuanya harus ikut.
+5. Coba **Batal** saat sedang dibuat.

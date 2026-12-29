@@ -35,6 +35,16 @@ public sealed record ExportOptions
     public bool ShowNote { get; init; }
 }
 
+/// <summary>Rekaman suara pada waktu tertentu di video hasil.</summary>
+public sealed record VoiceTrack(string File, long AtMs, long LengthMs);
+
+/// <summary>Satu klip presentasi: slide pengantar (boleh kosong), lalu potongan-potongannya.</summary>
+public sealed record ReelClip(IReadOnlyList<ExportClip> Parts, string? Card)
+{
+    /// <summary>Waktu relatif terhadap awal potongan pertama.</summary>
+    public IReadOnlyList<VoiceTrack> Voices { get; init; } = [];
+}
+
 /// <summary>Ekspor H.264 lewat ffmpeg.exe (PRD EXP-01..03). Tanpa libx264.</summary>
 public sealed class VideoExporter(string ffmpeg, string fontFile)
 {
@@ -133,37 +143,12 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         var work = Directory.CreateTempSubdirectory("rekno-export").FullName;
         try
         {
-            var audio = new Dictionary<string, (bool Sound, int Width, int Height)>();
+            var sources = new Dictionary<string, (bool Sound, int Width, int Height)>();
             var parts = new List<string>();
             for (var i = 0; i < clips.Count; i++)
             {
-                var clip = clips[i];
-                if (!audio.TryGetValue(clip.VideoPath, out var source))
-                {
-                    var (_, log) = await RunAsync(["-hide_banner", "-i", clip.VideoPath], null, token);
-                    var size = System.Text.RegularExpressions.Regex.Match(log, @"Video:.*?, (\d{2,5})x(\d{2,5})");
-                    audio[clip.VideoPath] = source = (log.Contains("Audio:"),
-                        size.Success ? int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture) : 16,
-                        size.Success ? int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture) : 9);
-                }
-                File.WriteAllText(Path.Combine(work, $"{i}.txt"), Overlay(clip.Item, options));
                 var part = Path.Combine(work, $"{i:0000}.mp4");
-                var segments = Segments.Build(clip.Item.StartMs, clip.Item.EndMs,
-                    clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id))
-                        .Select(d => clip.Layers.ContainsKey(d.Id) ? d : d with { FollowMs = 0 }));
-                if (clip.Clamp)
-                    segments = segments
-                        .Select(s => s.Scene is null || s.Follow ? s with { EndMs = Math.Min(s.EndMs, clip.Item.EndMs) } : s)
-                        .Where(s => s.EndMs - s.StartMs >= 40).ToList();
-                var pieces = new List<string>();
-                for (var n = 0; n < segments.Count; n++)
-                {
-                    var piece = segments.Count == 1 ? part : Path.Combine(work, $"{i:0000}-{n:00}.mp4");
-                    await CheckAsync(ClipArguments(clip, segments[n], i, source, options.Height, encoder, piece),
-                        work, token);
-                    pieces.Add(piece);
-                }
-                if (pieces.Count > 1) await ConcatAsync(pieces, $"{i:0000}.txt-list", part, work, token);
+                await RenderClipAsync(clips[i], i, part, sources, options, encoder, work, false, false, token);
                 parts.Add(part);
                 progress?.Report((i + 1, clips.Count));
             }
@@ -176,6 +161,136 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         }
     }
 
+    private async Task RenderClipAsync(
+        ExportClip clip, int i, string part, Dictionary<string, (bool Sound, int Width, int Height)> sources,
+        ExportOptions options, string encoder, string work, bool fadeIn, bool fadeOut, CancellationToken token)
+    {
+        if (!sources.TryGetValue(clip.VideoPath, out var source))
+        {
+            var (_, log) = await RunAsync(["-hide_banner", "-i", clip.VideoPath], null, token);
+            var size = System.Text.RegularExpressions.Regex.Match(log, @"Video:.*?, (\d{2,5})x(\d{2,5})");
+            sources[clip.VideoPath] = source = (log.Contains("Audio:"),
+                size.Success ? int.Parse(size.Groups[1].Value, CultureInfo.InvariantCulture) : 16,
+                size.Success ? int.Parse(size.Groups[2].Value, CultureInfo.InvariantCulture) : 9);
+        }
+        File.WriteAllText(Path.Combine(work, $"{i}.txt"), Overlay(clip.Item, options));
+        var segments = Segments.Build(clip.Item.StartMs, clip.Item.EndMs,
+            clip.Item.Drawings.Where(d => clip.Stills.ContainsKey(d.Id))
+                .Select(d => clip.Layers.ContainsKey(d.Id) ? d : d with { FollowMs = 0 }));
+        if (clip.Clamp)
+            segments = segments
+                .Select(s => s.Scene is null || s.Follow ? s with { EndMs = Math.Min(s.EndMs, clip.Item.EndMs) } : s)
+                .Where(s => s.EndMs - s.StartMs >= 40).ToList();
+        var name = Path.GetFileNameWithoutExtension(part);
+        var pieces = new List<string>();
+        for (var n = 0; n < segments.Count; n++)
+        {
+            var piece = segments.Count == 1 ? part : Path.Combine(work, $"{name}-{n:00}.mp4");
+            await CheckAsync(ClipArguments(clip, segments[n], i, source, options.Height, encoder, piece,
+                fadeIn && n == 0, fadeOut && n == segments.Count - 1), work, token);
+            pieces.Add(piece);
+        }
+        if (pieces.Count > 1) await ConcatAsync(pieces, $"{name}.txt-list", part, work, token);
+    }
+
+    public const long FadeMs = 350;
+
+    /// <summary>
+    /// Video presentasi satu file (PRD EXP-05): slide pembuka, slide tiap klip, potongan klip, dengan
+    /// transisi pudar dan rekaman suara. Mengembalikan path file yang dibuat.
+    /// </summary>
+    public async Task<string> ExportReelAsync(
+        string? opening, IReadOnlyList<ReelClip> clips, ExportOptions options, long cardMs, bool fade,
+        IProgress<(int Done, int Total)>? progress, CancellationToken token)
+    {
+        if (clips.Count == 0 || clips.Any(c => c.Parts.Count == 0))
+            throw new InvalidOperationException("Tidak ada klip.");
+        foreach (var part in clips.SelectMany(c => c.Parts))
+            if (!File.Exists(part.VideoPath)) throw new FileNotFoundException("Video tidak ditemukan.", part.VideoPath);
+
+        var encoder = Encoder ??= await FindEncoderAsync(token);
+        var work = Directory.CreateTempSubdirectory("rekno-reel").FullName;
+        try
+        {
+            var sources = new Dictionary<string, (bool Sound, int Width, int Height)>();
+            var files = new List<string>();
+            var voices = new List<VoiceTrack>();
+            long position = 0;
+            var number = 0;
+
+            async Task Add(string file)
+            {
+                files.Add(file);
+                position += (long)(await DurationAsync(file, token)).TotalMilliseconds;
+            }
+
+            async Task Card(string image)
+            {
+                var file = Path.Combine(work, $"slide{files.Count:0000}.mp4");
+                await CheckAsync(CardArguments(image, cardMs, fade, options.Height, encoder, file), work, token);
+                await Add(file);
+            }
+
+            if (opening is not null) await Card(opening);
+            for (var i = 0; i < clips.Count; i++)
+            {
+                var clip = clips[i];
+                if (clip.Card is not null) await Card(clip.Card);
+                var start = position;
+                for (var n = 0; n < clip.Parts.Count; n++, number++)
+                {
+                    var file = Path.Combine(work, $"{number:0000}.mp4");
+                    await RenderClipAsync(clip.Parts[n], number, file, sources, options, encoder, work,
+                        fade && n == 0, fade && n == clip.Parts.Count - 1, token);
+                    await Add(file);
+                }
+                // Suara tidak boleh meluber ke slide atau klip berikutnya.
+                voices.AddRange(clip.Voices.Where(v => start + v.AtMs < position).Select(v =>
+                    new VoiceTrack(v.File, start + v.AtMs, Math.Min(v.LengthMs, position - start - v.AtMs))));
+                progress?.Report((i + 1, clips.Count));
+            }
+
+            Directory.CreateDirectory(options.OutputFolder);
+            var target = Unique(Path.Combine(Path.GetFullPath(options.OutputFolder), SafeName(options.Name) + ".mp4"));
+            var merged = voices.Count == 0 ? target : Path.Combine(work, "gabungan.mp4");
+            await ConcatAsync(files, "list.txt", merged, work, token);
+            if (voices.Count > 0)
+                await MixVoiceoversAsync(merged, voices.Select(v => (v.File, v.AtMs, v.LengthMs)).ToList(), target, token);
+            return target;
+        }
+        finally
+        {
+            try { Directory.Delete(work, recursive: true); }
+            catch (IOException) { /* sisa file sementara tidak menggagalkan ekspor */ }
+        }
+    }
+
+    private static string Fades(long lengthMs, bool fadeIn, bool fadeOut, string filter)
+    {
+        var parts = new List<string>();
+        if (fadeIn) parts.Add($"{filter}=t=in:st=0:d={Seconds(FadeMs)}");
+        if (fadeOut) parts.Add($"{filter}=t=out:st={Seconds(Math.Max(0, lengthMs - FadeMs))}:d={Seconds(FadeMs)}");
+        return string.Join(',', parts);
+    }
+
+    private static List<string> CardArguments(
+        string image, long ms, bool fade, int height, string encoder, string output)
+    {
+        var width = height * 16 / 9;
+        var filter = $"scale={width}:{height}:force_original_aspect_ratio=decrease," +
+                     $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p";
+        if (fade) filter += "," + Fades(ms, true, true, "fade");
+        return
+        [
+            "-hide_banner", "-y", "-loop", "1", "-framerate", "30", "-t", Seconds(ms), "-i", Path.GetFullPath(image),
+            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v:0", "-map", "1:a:0", "-vf", filter,
+            "-c:v", encoder, "-b:v", Bitrate(height), "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "160k",
+            "-shortest", "-t", Seconds(ms), output
+        ];
+    }
+
+    private static string Bitrate(int height) => height >= 2160 ? "35M" : height >= 1080 ? "8M" : "4M";
+
     private Task ConcatAsync(
         IEnumerable<string> parts, string listName, string output, string work, CancellationToken token)
     {
@@ -186,7 +301,7 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
 
     private List<string> ClipArguments(
         ExportClip clip, Segment segment, int index, (bool Sound, int Width, int Height) source,
-        int height, string encoder, string output)
+        int height, string encoder, string output, bool fadeIn, bool fadeOut)
     {
         var hasAudio = source.Sound;
         var width = height * 16 / 9;
@@ -239,6 +354,8 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
             : $",setpts=(PTS-STARTPTS)/{speed.ToString("0.###", CultureInfo.InvariantCulture)},fps=30";
         var text = filter.IndexOf(",drawtext=", StringComparison.Ordinal);
         filter = text < 0 ? filter + retime : filter.Insert(text, retime);
+        var outputMs = (long)Math.Round((segment.EndMs - segment.StartMs) / speed);
+        if (fadeIn || fadeOut) filter += "," + Fades(outputMs, fadeIn, fadeOut, "fade");
         if (layer is not null)
             arguments.AddRange(["-framerate", (1000 / Follow.StepMs).ToString(CultureInfo.InvariantCulture),
                 "-i", Path.Combine(layer, "f%05d.png")]);
@@ -251,11 +368,15 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         arguments.AddRange(
         [
             "-map", hasAudio ? "0:a:0" : layer is null ? "1:a:0" : "2:a:0",
-            "-c:v", encoder, "-b:v", height >= 2160 ? "35M" : height >= 1080 ? "8M" : "4M",
+            "-c:v", encoder, "-b:v", Bitrate(height),
             "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "160k",
             "-shortest", "-t", outputLength, output
         ]);
-        if (hasAudio && speed != 1) arguments.InsertRange(arguments.Count - 1 - 2, ["-af", Tempo(speed)]);
+        var sound = new List<string>();
+        if (speed != 1) sound.Add(Tempo(speed));
+        if (fadeIn || fadeOut) sound.Add(Fades(outputMs, fadeIn, fadeOut, "afade"));
+        if (hasAudio && sound.Count > 0)
+            arguments.InsertRange(arguments.Count - 1 - 2, ["-af", string.Join(',', sound)]);
         return arguments;
     }
 
@@ -314,7 +435,7 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         {
             arguments.AddRange(["-i", Path.GetFullPath(voices[i].File)]);
             filters.Add($"[{i + 1}:a]aresample=48000,aformat=channel_layouts=stereo," +
-                        $"adelay={voices[i].AtMs}:all=1[v{i}]");
+                        $"atrim=end={Seconds(voices[i].LengthMs)},adelay={voices[i].AtMs}:all=1[v{i}]");
         }
         var during = string.Join('+', voices.Select(v => $"between(t,{Seconds(v.AtMs)},{Seconds(v.AtMs + v.LengthMs)})"));
         filters.Add($"[0:a]volume='if(gt({during},0),0.25,1)':eval=frame[base]");

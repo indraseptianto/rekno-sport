@@ -54,6 +54,8 @@ nomor,nama,posisi
 
 Nomor punggung yang sudah ada di tim akan diperbarui.
 
+**Video presentasi** (di jendela Playlist) menyatukan klip menjadi satu MP4 dengan slide judul, transisi pudar, dan editan video (slow motion, zoom, frame beku, potongan, suara).
+
 ## Hotkey
 
 | Tombol | Fungsi |

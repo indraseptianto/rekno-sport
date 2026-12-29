@@ -17,7 +17,9 @@
       <Button Content="Turun" Click="OnDown" Padding="8,3" Margin="0,0,6,0"/>
       <Button Content="Buang klip" Click="OnRemove" Padding="8,3" Margin="0,0,6,0"/>
       <Button Content="Presentasi" Click="OnPresent" Padding="8,3" Margin="0,0,6,0"/>
-      <Button Content="Ekspor video" Click="OnExport" Padding="8,3"/>
+      <Button Content="Ekspor video" Click="OnExport" Padding="8,3" Margin="0,0,6,0"/>
+      <Button Content="Video presentasi" Click="OnReel" Style="{StaticResource Primary}" Padding="8,3"
+              ToolTip="Satu video dengan slide judul, transisi, dan suara"/>
     </WrapPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
       <TextBlock Text="Judul " VerticalAlignment="Center"/>

@@ -138,6 +138,26 @@ public sealed class PackageAndUndoTests : IDisposable
     }
 
     [Fact]
+    public void Klip_playlist_mengikuti_editan_video()
+    {
+        var edit = new VideoEdit()
+            .SetSpeed(new Span(2_000, 3_000), 0.5, 20_000)
+            .Remove(new Span(4_000, 5_000), 20_000)
+            .SetFreeze(5_500, 3_000);
+        var item = new PlaylistItem { StartMs = 1_000, EndMs = 6_000, Title = "Gol" };
+
+        var parts = edit.Apply(item, 20_000);
+
+        Assert.Equal(
+            [(1_000L, 2_000L), (2_000L, 3_000L), (3_000L, 4_000L), (5_000L, 6_000L)],
+            parts.Select(p => (p.StartMs, p.EndMs)));
+        Assert.Equal(3_000, Assert.Single(parts[^1].Drawings).FreezeMs);
+        // 1 + 2 (setengah kecepatan) + 1 + 1 + 3 detik beku.
+        Assert.Equal(8_000, edit.OutputMs(parts, 6_000));
+        Assert.Empty(edit.Apply(item with { StartMs = 4_100, EndMs = 4_900 }, 20_000));
+    }
+
+    [Fact]
     public void Menyeret_slider_jadi_satu_langkah()
     {
         var video = Guid.NewGuid();

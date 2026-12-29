@@ -178,6 +178,11 @@ public partial class PlaylistWindow : Window
         if (clips.Count > 0) new PlayerWindow(clips) { Owner = this }.ShowDialog();
     }
 
+    private void OnReel(object sender, RoutedEventArgs e)
+    {
+        if (_current is { Items.Count: > 0 }) new ReelWindow(_library, _match, _current) { Owner = this }.ShowDialog();
+    }
+
     private void OnExport(object sender, RoutedEventArgs e)
     {
         var clips = Clips();

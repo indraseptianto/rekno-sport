@@ -215,26 +215,15 @@ public sealed record VideoEdit
     public List<PlaylistItem> ExportItems(
         Guid videoId, long durationMs, IEnumerable<MatchEvent> events, Span? only = null)
     {
-        var scenes = events.Where(e => e.VideoId == videoId).SelectMany(e => e.Drawings)
-            .DistinctBy(s => s.Id).ToList();
-        foreach (var freeze in Freezes)
-        {
-            // Frame beku di ujung video ditarik sedikit agar framenya masih ada.
-            var at = Math.Min(freeze.AtMs, Math.Max(0, durationMs - 100));
-            var drawn = scenes.FirstOrDefault(s => Math.Abs(s.TimeMs - at) <= 200);
-            if (drawn is not null) scenes[scenes.IndexOf(drawn)] = drawn with { FreezeMs = freeze.DurationMs };
-            else scenes.Add(new Scene { TimeMs = at, FreezeMs = freeze.DurationMs });
-        }
+        var scenes = WithFreezes(
+            events.Where(e => e.VideoId == videoId).SelectMany(e => e.Drawings), durationMs);
 
         // Bagian bersebelahan yang sama-sama dipakai digabung agar tidak ada sambungan yang tak perlu.
         var ranges = new List<Span>();
         if (only is not null)
         {
             // Satu bagian pun bisa berisi dua kecepatan.
-            var edges = Speeds.SelectMany(s => new[] { s.StartMs, s.EndMs })
-                .Where(e => e > only.StartMs && e < only.EndMs).Append(only.StartMs).Append(only.EndMs)
-                .Distinct().Order().ToList();
-            ranges.AddRange(edges.Zip(edges.Skip(1)).Select(p => new Span(p.First, p.Second)));
+            ranges.AddRange(Between(only.StartMs, only.EndMs, Speeds.SelectMany(s => new[] { s.StartMs, s.EndMs })));
         }
         else
             foreach (var piece in Pieces(durationMs).Where(p => !p.Removed))
@@ -252,5 +241,45 @@ public sealed record VideoEdit
             EndMs = r.EndMs,
             Drawings = [.. scenes.Where(s => s.TimeMs >= r.StartMs && s.TimeMs < r.EndMs).OrderBy(s => s.TimeMs)]
         }).ToList();
+    }
+
+    /// <summary>
+    /// Sebuah klip playlist dengan editan videonya: bagian dibuang dilewati, dipecah di batas slow
+    /// motion, dan frame beku disisipkan. Kosong bila seluruh klip sudah dibuang.
+    /// </summary>
+    public List<PlaylistItem> Apply(PlaylistItem item, long durationMs)
+    {
+        var scenes = WithFreezes(item.Drawings, durationMs);
+        var edges = Speeds.SelectMany(s => new[] { s.StartMs, s.EndMs })
+            .Concat(Removed.SelectMany(r => new[] { r.StartMs, r.EndMs }));
+        return Between(item.StartMs, item.EndMs, edges)
+            .Where(r => RemovedAt(r.StartMs) is null)
+            .Select(r => item with
+            {
+                Id = Guid.NewGuid(),
+                StartMs = r.StartMs,
+                EndMs = r.EndMs,
+                Drawings = [.. scenes.Where(s => s.TimeMs >= r.StartMs && s.TimeMs < r.EndMs).OrderBy(s => s.TimeMs)]
+            }).ToList();
+    }
+
+    private static IEnumerable<Span> Between(long startMs, long endMs, IEnumerable<long> cuts)
+    {
+        var edges = cuts.Where(c => c > startMs && c < endMs).Append(startMs).Append(endMs).Distinct().Order().ToList();
+        return edges.Zip(edges.Skip(1)).Select(p => new Span(p.First, p.Second));
+    }
+
+    private List<Scene> WithFreezes(IEnumerable<Scene> drawings, long durationMs)
+    {
+        var scenes = drawings.DistinctBy(s => s.Id).ToList();
+        foreach (var freeze in Freezes)
+        {
+            // Frame beku di ujung video ditarik sedikit agar framenya masih ada.
+            var at = Math.Min(freeze.AtMs, Math.Max(0, durationMs - 100));
+            var drawn = scenes.FirstOrDefault(s => Math.Abs(s.TimeMs - at) <= 200);
+            if (drawn is not null) scenes[scenes.IndexOf(drawn)] = drawn with { FreezeMs = freeze.DurationMs };
+            else scenes.Add(new Scene { TimeMs = at, FreezeMs = freeze.DurationMs });
+        }
+        return scenes;
     }
 }
