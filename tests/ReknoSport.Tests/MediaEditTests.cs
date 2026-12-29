@@ -15,7 +15,7 @@ public sealed class MediaEditTests
             .SetFreeze(5_000, 4_000);
         var items = edit.ExportItems(Guid.NewGuid(), 60_000, []);
 
-        Assert.Equal(3, items.Count);
+        Assert.Equal(4, items.Count);
         Assert.Equal(19_000, edit.OutputMs(items, 12_500));
         Assert.Equal(34_000, edit.OutputMs(items, 20_000));
         Assert.Equal(44_000, edit.OutputMs(items, 35_000));
