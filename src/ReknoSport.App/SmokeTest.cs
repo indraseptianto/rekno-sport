@@ -192,6 +192,22 @@ internal static class SmokeTest
             cutting.RunEditSmoke();
         });
 
+        // Ekspor hasil edit: bagian dibuang hilang, frame beku menambah panjang.
+        var edit = library.LoadVideoEdit(video.Id);
+        var full = Wait(exporter.DurationAsync(video.Path, default)).TotalMilliseconds;
+        var removedMs = edit.Removed.Sum(r => r.EndMs - r.StartMs);
+        var heldMs = edit.Freezes.Sum(f => f.DurationMs) + library.LoadEvents(match.Id)
+            .Where(x => x.VideoId == video.Id).SelectMany(x => x.Drawings)
+            .Where(s => edit.RemovedAt(s.TimeMs) is null && edit.FreezeNear(s.TimeMs) is null)
+            .Sum(s => s.FreezeMs);
+        var edited = Wait(cutting.RenderEditAsync(
+            Ffmpeg.Find(), Path.Combine(folder, "hasil-edit.mp4"), null, 720, null, default));
+        var editedMs = Wait(exporter.DurationAsync(edited, default)).TotalMilliseconds;
+        Console.WriteLine($"Hasil edit {editedMs} ms, harapan {full - removedMs + heldMs} ms.");
+        if (Math.Abs(editedMs - (full - removedMs + heldMs)) > 1_500)
+            throw new InvalidOperationException("Panjang hasil edit tidak sesuai.");
+        File.Delete(edited);
+
         var item = PlaylistItem.From(gol, library.Players(match.OurTeamId), library.Periods(match.Id));
         var stills = Path.Combine(folder, "beku");
         var clips = Wait(Ffmpeg.PrepareStillsAsync([new ExportClip(item, video.Path)], stills));

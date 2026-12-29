@@ -350,10 +350,10 @@ public partial class MainWindow
         Heading("Ekspor hasil edit");
         var size = new ComboBox
         {
-            ItemsSource = new[] { 720, 1080 }, SelectedItem = _exportHeight, ItemStringFormat = "{}{0}p",
+            ItemsSource = new[] { "720p", "1080p" }, SelectedItem = $"{_exportHeight}p",
             Width = 90, Focusable = false, Margin = new Thickness(0, 0, 8, 6)
         };
-        size.SelectionChanged += (_, _) => _exportHeight = (int)size.SelectedItem;
+        size.SelectionChanged += (_, _) => _exportHeight = int.Parse(((string)size.SelectedItem).TrimEnd('p'));
         var export = Action("Ekspor video", async () => await ExportEditAsync(null), "Primary");
         export.IsEnabled = !_edit.IsEmpty && !_exporting;
         export.Margin = new Thickness(0, 0, 0, 6);
@@ -379,9 +379,6 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog(this) != true) return;
 
-        var video = _video;
-        var items = _edit.ExportItems(video.Id, DurationMs, _session.Events, only);
-        var folder = Ffmpeg.TempFolder();
         using var cancel = new CancellationTokenSource();
         void Stop(object? sender, EventArgs e) => cancel.Cancel();
         Closed += Stop;
@@ -389,20 +386,12 @@ public partial class MainWindow
         BuildEditPanel();
         try
         {
-            StatusText.Text = "Menyiapkan ekspor…";
-            var clips = await Ffmpeg.PrepareStillsAsync(
-                items.Select(i => new ExportClip(i, video.Path)).ToList(), folder, cancel.Token);
-            StatusText.Text = "Mengekspor video… ini bisa lama untuk video panjang.";
+            StatusText.Text = "Menyiapkan ekspor… video panjang butuh waktu lama.";
             var progress = new Progress<(int Done, int Total)>(p =>
                 StatusText.Text = $"Mengekspor video… bagian {p.Done} dari {p.Total}");
-            var output = await Ffmpeg.Exporter(ffmpeg).ExportAsync(clips, new ExportOptions
-            {
-                OutputFolder = Path.GetDirectoryName(dialog.FileName)!,
-                Name = Path.GetFileNameWithoutExtension(dialog.FileName),
-                Height = _exportHeight,
-                ShowCode = false, ShowPlayers = false, ShowMinute = false
-            }, progress, cancel.Token);
-            StatusText.Text = $"Selesai: {output[0]}";
+            var output = await RenderEditAsync(
+                ffmpeg, dialog.FileName, only, _exportHeight, progress, cancel.Token);
+            StatusText.Text = $"Selesai: {output}";
         }
         catch (OperationCanceledException) { /* jendela ditutup */ }
         catch (Exception ex)
@@ -414,8 +403,34 @@ public partial class MainWindow
         {
             Closed -= Stop;
             _exporting = false;
-            Ffmpeg.TryDelete(folder);
             BuildEditPanel();
+        }
+    }
+
+    /// <summary>Menulis hasil edit ke satu file; mengembalikan path file yang dibuat.</summary>
+    internal async Task<string> RenderEditAsync(
+        string ffmpeg, string file, Span? only, int height,
+        IProgress<(int Done, int Total)>? progress, CancellationToken token)
+    {
+        var video = _video ?? throw new InvalidOperationException("Belum ada video.");
+        var items = _edit.ExportItems(video.Id, DurationMs, _session.Events, only);
+        var folder = Ffmpeg.TempFolder();
+        try
+        {
+            var clips = await Ffmpeg.PrepareStillsAsync(
+                items.Select(i => new ExportClip(i, video.Path)).ToList(), folder, token);
+            var outputs = await Ffmpeg.Exporter(ffmpeg).ExportAsync(clips, new ExportOptions
+            {
+                OutputFolder = Path.GetDirectoryName(Path.GetFullPath(file))!,
+                Name = Path.GetFileNameWithoutExtension(file),
+                Height = height,
+                ShowCode = false, ShowPlayers = false, ShowMinute = false
+            }, progress, token);
+            return outputs[0];
+        }
+        finally
+        {
+            Ffmpeg.TryDelete(folder);
         }
     }
 
