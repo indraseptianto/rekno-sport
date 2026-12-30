@@ -109,6 +109,33 @@ public sealed class IntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Video_presentasi_berisi_slide_klip_dan_suara()
+    {
+        var ffmpeg = Environment.GetEnvironmentVariable("REKNO_FFMPEG");
+        if (string.IsNullOrEmpty(ffmpeg)) return;
+        var font = Environment.GetEnvironmentVariable("REKNO_FONT") ?? @"C:\Windows\Fonts\arial.ttf";
+        var exporter = new VideoExporter(ffmpeg, font);
+        exporter.Encoder = Environment.GetEnvironmentVariable("REKNO_ENCODER")
+                           ?? await exporter.FindEncoderAsync(default);
+        var source = Path.Combine(_folder, "contoh.mp4");
+        await exporter.MakeSampleAsync(source, 8, default);
+        var card = Path.Combine(_folder, "slide.png");
+        await exporter.GrabFrameAsync(source, 0, card, default);
+
+        var edit = new VideoEdit().SetSpeed(new Span(2_000, 3_000), 0.5, 8_000);
+        var parts = edit.Apply(new PlaylistItem { StartMs = 1_000, EndMs = 4_000, Title = "Gol" }, 8_000);
+        var clips = parts.Select(p => new ExportClip(p, source) { Speed = edit.SpeedAt(p.StartMs) }).ToList();
+        var file = await exporter.ExportReelAsync(
+            card, [new ReelClip(clips, card) { Voices = [new VoiceTrack(source, 500, 1_000)] }],
+            new ExportOptions { OutputFolder = Path.Combine(_folder, "reel"), Name = "presentasi" },
+            2_000, true, null, default);
+
+        // Dua slide 2 detik, klip 3 detik, ditambah 1 detik dari slow motion.
+        var length = await exporter.DurationAsync(file, default);
+        Assert.InRange(length.TotalSeconds, 7.7, 8.5);
+    }
+
+    [Fact]
     public async Task Ekspor_dengan_frame_beku_menambah_durasi()
     {
         var ffmpeg = Environment.GetEnvironmentVariable("REKNO_FFMPEG");

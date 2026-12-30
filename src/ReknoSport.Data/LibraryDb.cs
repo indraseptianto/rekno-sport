@@ -24,6 +24,8 @@ internal sealed class LibraryDb(string path) : DbContext
     public DbSet<EventRecord> Events => Set<EventRecord>();
     public DbSet<PlaylistRecord> Playlists => Set<PlaylistRecord>();
 
+    public DbSet<VideoEditRecord> VideoEdits => Set<VideoEditRecord>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.UseSqlite($"Data Source={path};Pooling=False");
 
@@ -43,12 +45,20 @@ internal sealed class LibraryDb(string path) : DbContext
         model.Entity<EventRecord>().Property(x => x.Id).ValueGeneratedNever();
         model.Entity<EventRecord>().HasIndex(x => x.MatchId);
         model.Entity<PlaylistRecord>().Property(x => x.Id).ValueGeneratedNever();
+        model.Entity<VideoEditRecord>().HasKey(x => x.VideoId);
+        model.Entity<VideoEditRecord>().Property(x => x.VideoId).ValueGeneratedNever();
     }
 }
 
 internal sealed class MatchTemplate
 {
     public Guid MatchId { get; set; }
+    public string Json { get; set; } = "";
+}
+
+internal sealed class VideoEditRecord
+{
+    public Guid VideoId { get; set; }
     public string Json { get; set; } = "";
 }
 

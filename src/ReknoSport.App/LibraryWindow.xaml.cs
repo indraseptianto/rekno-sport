@@ -1,4 +1,5 @@
 using System.Windows;
+using Microsoft.Win32;
 using Match = ReknoSport.Domain.Match;
 using ReknoSport.Data;
 using ReknoSport.Domain;
@@ -14,10 +15,13 @@ public partial class LibraryWindow : Window
 
     private readonly Library _library;
 
+    private CancellationTokenSource? _packaging;
+
     public LibraryWindow(Library library)
     {
         _library = library;
         InitializeComponent();
+        Closed += (_, _) => _packaging?.Cancel();
         Refresh();
     }
 
@@ -79,9 +83,71 @@ public partial class LibraryWindow : Window
         Refresh();
     }
 
+    private async void OnExportProject(object sender, RoutedEventArgs e)
+    {
+        if (MatchList.SelectedItem is not Item item) return;
+        var answer = MessageBox.Show(this,
+            "Sertakan file video?\n\nYa: bisa langsung dibuka di laptop lain, ukurannya besar.\n" +
+            "Tidak: hanya data dan rekaman suara; video dicari lagi saat dibuka.",
+            "Ekspor proyek", MessageBoxButton.YesNoCancel);
+        if (answer == MessageBoxResult.Cancel) return;
+        var dialog = new SaveFileDialog
+        {
+            Filter = "Paket Rekno Sport|*.zip",
+            FileName = string.Concat($"{item.Our} vs {item.Opponent} {item.Match.Date:yyyy-MM-dd}"
+                .Split(System.IO.Path.GetInvalidFileNameChars()))
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await Package("Ekspor", (progress, token) => ProjectPackage.Export(
+                _library, item.Match.Id, dialog.FileName, answer == MessageBoxResult.Yes, progress, token),
+            warnings => $"Paket disimpan: {dialog.FileName}", warnings => warnings);
+    }
+
+    private async void OnImportProject(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Paket Rekno Sport|*.zip" };
+        if (dialog.ShowDialog(this) != true) return;
+        await Package("Impor", (progress, token) => ProjectPackage.Import(
+                _library, dialog.FileName, App.DataFolder, progress, token),
+            _ => "Pertandingan diimpor.", result => result.Warnings);
+    }
+
+    /// <summary>Menjalankan ekspor atau impor di latar belakang; tombol dimatikan selama itu.</summary>
+    private async Task Package<T>(
+        string name, Func<IProgress<int>, CancellationToken, T> work,
+        Func<T, string> done, Func<T, IReadOnlyList<string>> warnings)
+    {
+        using var cancel = new CancellationTokenSource();
+        _packaging = cancel;
+        HeaderBar.IsEnabled = FooterBar.IsEnabled = MatchList.IsEnabled = false;
+        StatusText.Text = $"{name} berjalan…";
+        try
+        {
+            var progress = new Progress<int>(percent => StatusText.Text = $"{name} berjalan… {percent}%");
+            var result = await Task.Run(() => work(progress, cancel.Token));
+            // Progress yang masih antre tidak boleh menimpa pesan akhir.
+            await Task.Yield();
+            SearchBox.Text = "";
+            Refresh();
+            StatusText.Text = string.Join("\n", new[] { done(result) }.Concat(warnings(result)));
+        }
+        catch (OperationCanceledException) { /* jendela ditutup */ }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            StatusText.Text = "";
+            Ui.Error(this, $"{name} gagal: {ex.Message}");
+        }
+        finally
+        {
+            _packaging = null;
+            HeaderBar.IsEnabled = FooterBar.IsEnabled = MatchList.IsEnabled = true;
+        }
+    }
+
     private void OnOpen(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } match) return;
+        if (!MatchList.IsEnabled || Selected is not { } match) return;
         new MainWindow(_library, match) { Owner = this }.ShowDialog();
         Refresh();
     }

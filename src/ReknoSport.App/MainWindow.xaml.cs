@@ -72,7 +72,12 @@ public partial class MainWindow : Window
         _refreshing = false;
 
         Pitch.Picked += point => Change(id => _session.AddPoint(id, point));
-        Timeline.Selected += SelectEvent;
+        Timeline.Selected += id =>
+        {
+            SelectEvent(id);
+            SideTabs.SelectedIndex = 1;
+        };
+        WireEditing();
         Timeline.SeekRequested += SeekTo;
         Timeline.DragStarted += PauseVideo;
         Timeline.ZoomRequested += ZoomAt;
@@ -81,6 +86,8 @@ public partial class MainWindow : Window
             _session.AdjustTimes(id, start, end);
             Persist();
         };
+        Timeline.DeleteRequested += DeleteClips;
+        Timeline.CodeDropped += DropCode;
         TimelineScroll.SizeChanged += (_, _) => ResizeTimeline();
 
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
@@ -131,7 +138,9 @@ public partial class MainWindow : Window
 
     private void Tick()
     {
+        PlayEdit();
         TimeText.Text = Format(NowMs);
+        _editTime?.SetValue(TextBlock.TextProperty, $"Posisi {Format(NowMs)}");
         Timeline.PositionMs = NowMs;
         if (_playing && !Timeline.IsDragging) FollowPlayhead();
         PlayButton.Content = _playing ? "Jeda" : "Putar";
@@ -235,6 +244,22 @@ public partial class MainWindow : Window
         };
         button.Style = (Style)FindResource(typeof(Button));
         button.Click += (_, _) => Press(code);
+        button.ToolTip = $"{code.Name}: klik untuk menandai, atau seret ke timeline";
+        Point? pressed = null;
+        button.PreviewMouseLeftButtonDown += (_, e) => pressed = e.GetPosition(button);
+        button.PreviewMouseLeftButtonUp += (_, _) => pressed = null;
+        button.PreviewMouseMove += (_, e) =>
+        {
+            if (pressed is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+            var moved = e.GetPosition(button) - start;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            pressed = null;
+            // Lepas tombol dulu supaya seretan tidak dihitung sebagai klik.
+            button.ReleaseMouseCapture();
+            BottomTabs.SelectedIndex = 0;
+            DragDrop.DoDragDrop(button, new DataObject(TimelineView.CodeFormat, code.Name), DragDropEffects.Copy);
+        };
         return button;
     }
 
@@ -247,6 +272,26 @@ public partial class MainWindow : Window
         }
         _session.Press(code, NowMs, Team);
         Persist();
+    }
+
+    private void DropCode(string name, long ms)
+    {
+        if (_video is null || _codes.FirstOrDefault(c => c.Name == name) is not { } code)
+        {
+            StatusText.Text = "Tambah video dulu.";
+            return;
+        }
+        var id = _session.Insert(code, ms, Team);
+        Persist();
+        SelectEvent(id);
+        SeekTo(_session.Events.First(e => e.Id == id).StartMs);
+    }
+
+    private void DeleteClips(IReadOnlyCollection<Guid> ids)
+    {
+        _session.Delete(ids);
+        Persist();
+        StatusText.Text = $"{ids.Count} klip dihapus. Ctrl+Z untuk mengembalikan.";
     }
 
     private void SaveEvents()
@@ -520,7 +565,11 @@ public partial class MainWindow : Window
     {
         if (_video is null || Video.NaturalVideoWidth == 0) return null;
         var now = NowMs;
-        var scene = _session.Events.Where(e => e.VideoId == _video.Id).SelectMany(e => e.Drawings)
+        var drawings = _session.Events.Where(e => e.VideoId == _video.Id).SelectMany(e => e.Drawings);
+        // Saat frame ditahan, gambar di momen itu ikut tampil.
+        if (_frozen is { } held && drawings.FirstOrDefault(s => Math.Abs(s.TimeMs - held.AtMs) <= 200) is { } still)
+            return (still, 0, new Size(Video.NaturalVideoWidth, Video.NaturalVideoHeight));
+        var scene = drawings
             .LastOrDefault(s => s.Follows && now >= s.TimeMs && now <= s.TimeMs + s.FollowMs);
         return scene is null ? null : (scene, now - scene.TimeMs, new Size(Video.NaturalVideoWidth, Video.NaturalVideoHeight));
     }
@@ -600,7 +649,7 @@ public partial class MainWindow : Window
     private void OnSpeedChanged(object sender, SelectionChangedEventArgs e)
     {
         // Video bisa masih null saat InitializeComponent.
-        if (Video is not null && SpeedBox.SelectedItem is double speed) Video.SpeedRatio = speed;
+        if (Video is not null && SpeedBox.SelectedItem is double) ApplySpeed(NowMs);
     }
 
     private void OnFavorite(object sender, RoutedEventArgs e) => Change(_session.ToggleFavorite);
@@ -726,6 +775,9 @@ public partial class MainWindow : Window
 
     private void Open(Video video)
     {
+        // Rekaman suara harus selesai selagi video lama masih aktif.
+        StopRecording();
+        StopVoice();
         if (_video is not null)
         {
             _session.StopAll(NowMs);
@@ -735,6 +787,7 @@ public partial class MainWindow : Window
         _session.VideoId = video.Id;
         _session.DurationMs = video.DurationMs > 0 ? video.DurationMs : long.MaxValue;
         _playing = false;
+        LoadEdit(video.Id);
         Video.Close();
         Video.Source = null;
         _filmstrip?.Cancel();
@@ -808,14 +861,32 @@ public partial class MainWindow : Window
 
     private void TogglePlay()
     {
+        _frozen = null;
+        // Menjeda saat merekam berarti rekaman selesai.
+        if (IsRecording)
+        {
+            StopRecording();
+            return;
+        }
         if (_playing) Video.Pause(); else Video.Play();
         _playing = !_playing;
+        if (_playing) ResumeVoice(); else PauseVoice();
     }
 
     private void Seek(long deltaMs) => SeekTo(NowMs + deltaMs);
 
-    private void SeekTo(long ms) =>
+    private void SeekTo(long ms)
+    {
+        StopRecording();
+        StopVoice();
+        // Mencari posisi lain mengakhiri frame beku yang sedang ditahan.
+        if (_frozen is not null)
+        {
+            _frozen = null;
+            if (_playing) Video.Play();
+        }
         Video.Position = TimeSpan.FromMilliseconds(Math.Max(0, ms));
+    }
 
     private void StepSpeed(int step)
     {
@@ -960,17 +1031,8 @@ public partial class MainWindow : Window
         try
         {
             var imported = SportscodeXml.Import(XDocument.Load(dialog.FileName))
-                .Where(x => x.StartMs >= 0 && x.EndMs > x.StartMs)
                 .Select(x => x with { VideoId = _video.Id }).ToList();
-            if (!Ui.Confirm(this, $"Tambahkan {imported.Count} event ke video yang sedang dibuka?")) return;
-            _session.StopAll(NowMs);
-            _library.SaveEvents(_match.Id, [.. _session.Events, .. imported]);
-            var duration = _session.DurationMs;
-            _session = new TaggingSession(_library.LoadEvents(_match.Id)) { VideoId = _video.Id, DurationMs = duration };
-            _refreshing = true;
-            BuildCodePanel();
-            _refreshing = false;
-            Refresh();
+            ApplyImport(imported);
         }
         catch (Exception ex)
         {
@@ -1007,9 +1069,18 @@ public partial class MainWindow : Window
         }
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
         e.Handled = true;
+        if (e.Key == Key.Escape && Aim.Visibility == Visibility.Visible)
+        {
+            CancelAim();
+            return;
+        }
 
-        if (ctrl && e.Key == Key.Z) { if (_session.Undo()) Persist(); }
-        else if (ctrl && e.Key == Key.Y) { if (_session.Redo()) Persist(); }
+        if (ctrl && e.Key == Key.C) CopySelected();
+        else if (ctrl && e.Key == Key.V) { if (!e.IsRepeat) Paste(NowMs); }
+        else if (ctrl && e.Key == Key.B) { if (!e.IsRepeat) SplitAt(NowMs); }
+        else if (ctrl && e.Key == Key.F) { if (!e.IsRepeat) FreezeAt(NowMs, _freezeSeconds * 1000L); }
+        else if (ctrl && e.Key == Key.Z) UndoRedo(false);
+        else if (ctrl && e.Key == Key.Y) UndoRedo(true);
         else if (Keyboard.Modifiers != ModifierKeys.None) e.Handled = false;
         else if (e.Key == Key.F2) { if (!e.IsRepeat && DrawButton.IsEnabled) _ = DrawAsync(); }
         else if (e.Key == Key.Space) TogglePlay();
@@ -1025,6 +1096,11 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Enter) { _session.StopAll(NowMs); Persist(); }
         else if (e.Key == Key.Escape) { _session.CancelLastRecording(); Refresh(); }
         else if (e.Key == Key.Back) DeleteLast();
+        else if (e.Key == Key.Delete)
+        {
+            // Hanya klip yang dipilih, bukan "yang terakhir dibuat".
+            if (EventList.SelectedItem is EventItem item) DeleteClips([item.Id]);
+        }
         else if (!e.IsRepeat && FindCode(e.Key) is { } code) Press(code);
         else e.Handled = false;
     }
@@ -1072,5 +1148,13 @@ public partial class MainWindow : Window
         Change(id => _session.SetLabel(id, new EventLabel("Hasil", "Berhasil")));
         Change(_session.ToggleFavorite);
         if (PlayerPanel.Children.Count == 0) throw new InvalidOperationException("Strip pemain kosong.");
+
+        // Seret kode ke timeline, lalu hapus lagi.
+        var count = _session.Events.Count;
+        DropCode("Tembakan", 1_200_000);
+        if (_session.Events.Count != count + 1 && _video is not null)
+            throw new InvalidOperationException("Klip yang diseret tidak masuk timeline.");
+        if (_video is not null) DeleteClips([_session.LastCreatedId!.Value]);
+        if (_session.Events.Count != count) throw new InvalidOperationException("Klip tidak terhapus.");
     }
 }

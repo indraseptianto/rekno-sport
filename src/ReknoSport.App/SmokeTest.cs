@@ -54,6 +54,16 @@ internal static class SmokeTest
             Capture(window, folder, name, side == 1 ? window.ShowFirstEventDetail : null);
         }
 
+        // Paket proyek: ekspor lalu impor ke database kosong.
+        var package = Path.Combine(folder, "proyek.zip");
+        ProjectPackage.Export(library, match.Id, package, includeVideo: true, null, CancellationToken.None);
+        var other = new Library(Path.Combine(folder, $"{Guid.NewGuid():N}.db"));
+        var imported = ProjectPackage.Import(
+            other, package, Path.Combine(folder, "impor"), null, CancellationToken.None);
+        if (other.LoadEvents(imported.Match.Id).Count != new Library(database).LoadEvents(match.Id).Count ||
+            other.Videos(imported.Match.Id).Any(v => !File.Exists(v.Path)))
+            throw new InvalidOperationException("Paket proyek tidak utuh.");
+
         List<MatchEvent> shown = [.. new Library(database).LoadEvents(match.Id)];
         var stats = new StatsWindow(library, match, shown);
         Capture(stats, folder, "statistik-matrix");
@@ -80,6 +90,34 @@ internal static class SmokeTest
         var saved = new Library(database).LoadEvents(match.Id);
         // Penguasaan Kita berdurasi nol (ditekan di detik 0), jadi tidak disimpan.
         if (saved.Count != 4) throw new InvalidOperationException($"Harusnya 4 event tersimpan, ada {saved.Count}.");
+    }
+
+    /// <summary>Video presentasi sungguhan: slide, gambar, slow motion, dan transisi.</summary>
+    private static void CheckReel(
+        string folder, Library library, Match match, Video video, List<MatchEvent> events)
+    {
+        var playlist = new Playlist
+        {
+            MatchId = match.Id, Name = "Presentasi uji",
+            Items = [.. events.Where(e => e.Drawings.Count > 0).Concat(events.Where(e => e.Drawings.Count == 0).Take(1))
+                .Select(e => PlaylistItem.From(e, [], []) with { Note = "Catatan pelatih untuk klip ini" })]
+        };
+        var previous = library.LoadVideoEdit(video.Id);
+        var first = playlist.Items[0];
+        library.SaveVideoEdit(video.Id, new VideoEdit().SetSpeed(
+            new Span(first.StartMs, first.StartMs + 1_000), 0.5, video.DurationMs > 0 ? video.DurationMs : long.MaxValue));
+        var card = Path.Combine(folder, "slide-presentasi.png");
+        SlideRenderer.Save(card, first.Title, "Menit 12, 9 Budi", first.Note, "1");
+        var settings = new ReelSettings("Presentasi uji", "Garuda vs Elang", true, true, true, true, 720);
+        var (file, skipped) = Wait(Reel.RenderAsync(
+            library, playlist, settings, Path.Combine(folder, "presentasi-video"), Ffmpeg.Find(),
+            new Progress<string>(), default));
+        var length = Wait(Ffmpeg.Exporter(Ffmpeg.Find()).DurationAsync(file, default));
+        var minimum = playlist.Items.Sum(i => i.EndMs - i.StartMs) + 3_000 * (playlist.Items.Count + 1);
+        if (skipped != 0 || length.TotalMilliseconds < minimum)
+            throw new InvalidOperationException($"Video presentasi terlalu pendek: {length}.");
+        library.SaveVideoEdit(video.Id, previous);
+        Capture(new ReelWindow(library, match, playlist), folder, "video-presentasi");
     }
 
     /// <summary>Data contoh, editor gambar, dan ekspor beku sungguhan bila FFmpeg tersedia.</summary>
@@ -167,6 +205,8 @@ internal static class SmokeTest
             correct.ShowStep(40);
         });
 
+        CheckReel(folder, library, match, video, events);
+
         // Timeline dengan strip gambar, klip terpilih, dan zoom.
         var editing = new MainWindow(library, match);
         Capture(editing, folder, "timeline", () =>
@@ -175,6 +215,53 @@ internal static class SmokeTest
             editing.ShowFirstEventDetail();
             editing.SideTabs.SelectedIndex = 0;
         });
+
+        // Tampilan saat kode sedang diseret ke timeline.
+        var dragging = new MainWindow(library, match);
+        Capture(dragging, folder, "seret-kode", () =>
+        {
+            Wait(dragging.FilmstripTask);
+            dragging.Timeline.PreviewDrop("Tembakan", gol.StartMs + 2_000);
+        });
+
+        // Potong, buang satu bagian, dan bekukan dua momen.
+        var cutting = new MainWindow(library, match);
+        Capture(cutting, folder, "potong-beku", () =>
+        {
+            Wait(cutting.FilmstripTask);
+            cutting.RunEditSmoke();
+        });
+
+        // Slow motion, zoom, dan rekaman suara (nada uji sebagai pengganti mikrofon).
+        var tone = Path.Combine(folder, "suara.wav");
+        using (var ffmpeg = System.Diagnostics.Process.Start(Ffmpeg.Find(),
+                   ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=660:d=3", tone])!)
+            ffmpeg.WaitForExit();
+        var rich = new MainWindow(library, match);
+        Capture(rich, folder, "zoom-suara", () =>
+        {
+            Wait(rich.FilmstripTask);
+            rich.RunMediaSmoke(tone);
+        });
+
+        // Ekspor hasil edit: bagian dibuang hilang, frame beku menambah panjang.
+        var edit = library.LoadVideoEdit(video.Id);
+        var full = Wait(exporter.DurationAsync(video.Path, default)).TotalMilliseconds;
+        var removedMs = edit.Removed.Sum(r => r.EndMs - r.StartMs);
+        var heldMs = edit.Freezes.Sum(f => f.DurationMs) + library.LoadEvents(match.Id)
+            .Where(x => x.VideoId == video.Id).SelectMany(x => x.Drawings)
+            .Where(s => edit.RemovedAt(s.TimeMs) is null && edit.FreezeNear(s.TimeMs) is null)
+            .Sum(s => s.FreezeMs);
+        // Slow motion memanjangkan bagiannya.
+        var slowedMs = edit.Speeds.Sum(s => (s.EndMs - s.StartMs) * (1 / s.Factor - 1));
+        heldMs += (long)slowedMs;
+        var edited = Wait(rich.RenderEditAsync(
+            Ffmpeg.Find(), Path.Combine(folder, "hasil-edit.mp4"), null, 720, null, default));
+        var editedMs = Wait(exporter.DurationAsync(edited, default)).TotalMilliseconds;
+        Console.WriteLine($"Hasil edit {editedMs} ms, harapan {full - removedMs + heldMs} ms.");
+        if (Math.Abs(editedMs - (full - removedMs + heldMs)) > 1_500)
+            throw new InvalidOperationException("Panjang hasil edit tidak sesuai.");
+        File.Delete(edited);
 
         var item = PlaylistItem.From(gol, library.Players(match.OurTeamId), library.Periods(match.Id));
         var stills = Path.Combine(folder, "beku");

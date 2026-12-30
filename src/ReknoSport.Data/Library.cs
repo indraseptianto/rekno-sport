@@ -41,6 +41,10 @@ public sealed class Library
             if (version != SchemaVersion)
                 throw new InvalidDataException($"Versi database {version} tidak didukung.");
         }
+        // Tabel tambahan; versi aplikasi lama cukup mengabaikannya, jadi nomor skema tidak naik.
+        db.Database.ExecuteSqlRaw(
+            "CREATE TABLE IF NOT EXISTS \"VideoEdits\" (\"VideoId\" TEXT NOT NULL CONSTRAINT \"PK_VideoEdits\" " +
+            "PRIMARY KEY, \"Json\" TEXT NOT NULL);");
     }
 
     private LibraryDb Open() => new(_path);
@@ -218,6 +222,16 @@ public sealed class Library
         db.SaveChanges();
     }
 
+    public VideoEdit LoadVideoEdit(Guid videoId)
+    {
+        using var db = Open();
+        var row = db.VideoEdits.Find(videoId);
+        return row is null ? new VideoEdit() : JsonSerializer.Deserialize<VideoEdit>(row.Json)!;
+    }
+
+    public void SaveVideoEdit(Guid videoId, VideoEdit edit) => Upsert(
+        new VideoEditRecord { VideoId = videoId, Json = JsonSerializer.Serialize(edit) }, videoId);
+
     // ---- Playlist ----
 
     public List<Playlist> Playlists(Guid matchId)
@@ -275,6 +289,14 @@ public sealed class Library
             db.Events.Remove(new EventRecord { Id = id });
         db.SaveChanges();
         _saved[matchId] = next;
+    }
+
+    /// <summary>Menambah banyak baris baru dalam satu transaksi.</summary>
+    internal void AddAll(IEnumerable<object> rows)
+    {
+        using var db = Open();
+        db.AddRange(rows);
+        db.SaveChanges();
     }
 
     private void Upsert<T>(T entity, Guid id) where T : class

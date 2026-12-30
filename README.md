@@ -2,7 +2,16 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.10.0: M1 (tagging), M2 (analisis), M3 (telestrasi, installer), ditambah timeline baru, gambar yang bisa diseret, cincin yang mengikuti pemain dengan koreksi manual, dan kalibrasi lapangan (garis offside, jarak, kecepatan). Belum untuk dipakai produksi.
+**Status:** 0.11.0, versi uji (belum untuk dipakai produksi).
+
+## Fitur
+
+- **Tagging:** tombol kode dan hotkey, seret kode ke timeline, pemain, label, catatan, lokasi di lapangan.
+- **Timeline:** geser dan potong klip, hapus, salin-tempel, catatan (klik kanan).
+- **Edit video:** potong dan buang bagian, frame beku 2-30 detik, slow motion, zoom dengan keyframe, rekam voiceover. File asli tidak diubah.
+- **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
+- **Analisis:** filter, matrix, peta lapangan, laporan PDF dan XLSX.
+- **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`, impor/ekspor Excel, JSON, XML, CSV.
 
 ## Mencoba tanpa build
 
@@ -38,9 +47,10 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
    - **Lalu ikuti pemain**: setelah frame beku, video jalan lagi dan Cincin pemain, Formasi, Area, Spotlight, serta Lensa bergerak bersama pemain (tracker CSRT dari OpenCV). Label dan panah di dekatnya ikut. **Jejak gerak** menggambar jalur yang dilalui.
 7. Review di tab **Timeline** atau **Daftar event** (dengan filter).
 8. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
-9. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh) atau **Ekspor video**.
+9. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh), **Ekspor video** (klip), atau **Video presentasi**: satu MP4 dengan slide judul, transisi pudar, dan editan video. **Ekspor video** biasa tidak membawa editan video.
+10. Di timeline, klik strip video atau buka tab **Edit** untuk memotong, membekukan, slow motion, zoom, dan voiceover; hasilnya diekspor lewat **Ekspor video** di tab itu.
 
-XML bergaya Sportscode bisa diekspor dan diimpor untuk video yang sedang dibuka. Logo tim untuk PDF dipilih di **Tim dan pemain**.
+XML bergaya Sportscode, Excel, dan JSON bisa diekspor dan diimpor lewat menu impor/ekspor (CSV hanya ekspor). Kolom wajib Excel: **Kode**, **Mulai**, **Selesai**. Logo tim untuk PDF dipilih di **Tim dan pemain**.
 
 ### Format CSV pemain
 
@@ -67,12 +77,19 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Enter` | Hentikan semua rekaman kontinu |
 | `Esc` | Batalkan rekaman terakhir |
 | `Backspace` | Hapus tag terakhir |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Delete` | Hapus klip yang dipilih di timeline |
+| `Ctrl+C` / `Ctrl+V` | Salin klip, tempel di posisi video |
+| `Ctrl+B` | Potong video di posisi sekarang |
+| `Ctrl+F` | Bekukan frame di posisi sekarang |
+
+| `Ctrl+Z` / `Ctrl+Y` | Urungkan / ulangi tag dan editan video |
 | Huruf dan angka | Tombol kode sesuai template |
 
 Saat mengetik di kolom teks, hotkey nonaktif sampai `Enter` atau `Esc`.
 
 ## Data
+
+**Ekspor proyek** di layar awal menyimpan satu pertandingan (tag, gambar, playlist, potongan, rekaman suara, logo, dan video bila dipilih) menjadi satu `.zip`; **Impor proyek** membukanya di komputer lain sebagai pertandingan baru.
 
 Semua data disimpan di `%LOCALAPPDATA%\ReknoSport\library.db` (SQLite). Video tidak disalin; bila dipindah, pakai **Cari ulang file video**. Cadangan database dibuat sekali sehari di subfolder `cadangan` (7 terbaru). Kesalahan dicatat di `log.txt`.
 
@@ -108,7 +125,8 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Pelacakan pemain mengikuti titik yang diklik, bukan deteksi pemain otomatis. Bisa lepas saat pemain tertutup, kamera berpindah (replay, zoom cepat), atau pemain sangat kecil; bisa dikoreksi manual lewat **Koreksi**. Lensa hanya tampil di frame beku.
 - Kalibrasi berlaku untuk satu frame; saat video berjalan, kalibrasi digeser mengikuti gerak kamera yang dibaca dari gambar, sehingga bisa melenceng pada pan panjang atau zoom cepat. Jarak dan kecepatan adalah perkiraan, belum diuji terhadap data acuan.
 - "Di belakang pemain" hanya bekerja di lapangan hijau dan di sekitar pemain yang diberi efek; pemain berbaju hijau tidak terpisah. Saat cincin mengikuti pemain, efek ini berlaku di hasil ekspor, belum di pemutaran dalam aplikasi.
-- Gambar dirender WPF (bukan SkiaSharp). Keyframe manual dan perspektif lapangan belum ada.
+- Gambar dirender WPF (bukan SkiaSharp). Keyframe manual untuk gambar belum ada.
 - Installer belum ditandatangani dan belum ada pembaruan otomatis.
 - Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
-- Belum ada: proxy video, bahasa Inggris, kalibrasi lapangan.
+- Belum ada: proxy video, bahasa Inggris, musik latar, perbandingan antar pertandingan, tombol tertaut.
+- Voiceover dengan mikrofon asli dan pratinjau zoom saat video berjalan belum diuji manual.

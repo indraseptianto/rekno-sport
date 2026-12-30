@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.10.0
+# Panduan uji Rekno Sport 0.11.0
 
 ## Pasang
 
@@ -64,3 +64,40 @@ Catatan: playlist menyimpan salinan. Gambar yang dibuat setelah klip masuk playl
 ## Kalau ada masalah
 
 Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder data**).
+
+## G. Hapus dan seret di timeline
+
+1. Seret petak kode (misalnya **Tembakan**) dari panel kanan ke timeline. Garis kuning menunjukkan waktu jatuhnya; lepas, klipnya muncul di baris kode itu.
+2. Klik klip lalu tekan `Delete`. `Ctrl+Z` mengembalikan.
+3. Klik kanan klip atau nama baris: **Hapus klip ini** atau **Hapus semua klip** di baris itu.
+
+## H. Salin, catatan, potong, bekukan, Excel/JSON
+
+1. Klik kanan klip: **Salin**, **Tambah catatan…**. Geser playhead, tekan `Ctrl+V`. Klip bercatatan punya lipatan putih di pojok; arahkan kursor untuk membacanya.
+2. Tekan `Ctrl+B` di dua tempat, klik bagian di tengah strip video, lalu **Buang bagian ini**. Putar: bagian itu dilompati.
+3. Tekan `Ctrl+F`, atur lama beku 2-30 detik di tab **Edit**. Putar dari sebelum titik itu: gambar berhenti selama waktu tersebut.
+4. Tab **Edit**, **Ekspor video**. Periksa hasilnya: bagian yang dibuang tidak ada, frame beku sesuai lamanya.
+5. **Lainnya**: ekspor lalu impor lagi Excel dan JSON. Excel buatan sendiri cukup berkolom `Kode`, `Mulai`, `Selesai` (detik atau `mm:ss`).
+
+## I. Slow motion, zoom, voiceover
+
+1. Klik bagian di strip video, tab **Edit**, pilih `0,5x`. Atau **Perlambat 5 detik dari sini**. Putar: bagian itu melambat.
+2. **Zoom di sini**, klik titik di video. Putar dari sedikit sebelumnya: gambar membesar halus, tahan 3 detik, lalu kembali. Ubah besarnya lewat slider.
+3. **Rekam voiceover**, bicara sambil video berjalan, lalu **Berhenti merekam**. Putar ulang: suara terdengar dan suara asli mengecil. Bila mikrofon tidak jalan, periksa izin mikrofon di Windows.
+4. **Ekspor video**: periksa slow motion, zoom, dan apakah suara pas dengan gambarnya.
+
+## J. Paket proyek dan Urungkan editan
+
+1. Di layar awal, pilih pertandingan lalu **Ekspor proyek**, jawab **Ya** untuk menyertakan video.
+2. Pindahkan file `.zip` ke laptop lain (atau pakai di laptop yang sama), lalu **Impor proyek**. Masuknya sebagai pertandingan baru; tag, gambar, playlist, potongan, dan rekaman suara harus ikut.
+3. Ulangi dengan jawaban **Tidak**. Di laptop lain, aplikasi akan meminta lokasi video.
+4. Potong, buang satu bagian, bekukan, lalu tekan `Ctrl+Z` berkali-kali dan `Ctrl+Y`. Urutannya harus sama dengan urutan kerja, termasuk tag.
+5. Hapus rekaman suara, lalu `Ctrl+Z`: rekamannya harus kembali.
+
+## K. Video presentasi
+
+1. Buka **Playlist**, isi beberapa klip, lalu klik **Video presentasi**.
+2. Periksa judul dan keterangan, lalu **Buat video**.
+3. Tonton hasilnya: slide pembuka, slide tiap klip, transisi pudar, dan klipnya.
+4. Beri slow motion, zoom, atau rekam suara di salah satu klip dari tab **Edit**, lalu buat lagi. Semuanya harus ikut.
+5. Coba **Batal** saat sedang dibuat.

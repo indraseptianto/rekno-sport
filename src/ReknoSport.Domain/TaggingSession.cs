@@ -1,15 +1,25 @@
 namespace ReknoSport.Domain;
 
+/// <summary>Editan video yang harus dipasang lagi setelah Urungkan atau Ulangi.</summary>
+public sealed record EditChange(Guid VideoId, VideoEdit Edit);
+
 /// <summary>
 /// Aturan tagging (PRD COD-02, COD-03, COD-04, TAG-05). Tidak bergantung pada UI maupun video.
 /// </summary>
 public sealed class TaggingSession
 {
     private const int HistoryLimit = 100;
+    /// <summary>Perubahan beruntun dengan kunci sama (menyeret slider) dianggap satu langkah.</summary>
+    private const long MergeMs = 1_500;
+
+    // Tag dan editan video berbagi satu riwayat, sehingga Urungkan mengikuti urutan kerja.
+    private abstract record Step;
+    private sealed record EventStep(List<MatchEvent> Events) : Step;
+    private sealed record EditStep(Guid VideoId, VideoEdit Before, VideoEdit After, string? Key, long At) : Step;
 
     private readonly List<(CodeButton Code, long StartMs, string Team)> _open = [];
-    private readonly LinkedList<List<MatchEvent>> _undo = new();
-    private readonly Stack<List<MatchEvent>> _redo = new();
+    private readonly LinkedList<Step> _undo = new();
+    private readonly Stack<Step> _redo = new();
     private List<MatchEvent> _events;
 
     public TaggingSession(IEnumerable<MatchEvent>? events = null) =>
@@ -43,6 +53,43 @@ public sealed class TaggingSession
             Close(_open.Where(o => o.Code.ExclusiveGroup == code.ExclusiveGroup).ToList(), nowMs);
 
         _open.Add((code, Math.Max(0, nowMs - code.LeadMs), team));
+    }
+
+    /// <summary>Klip yang diseret ke timeline: mulai tepat di titik jatuhnya.</summary>
+    public Guid Insert(CodeButton code, long startMs, string team = "")
+    {
+        // Kode kontinu tidak punya panjang tetap; beri 10 detik, bisa dipotong dari ujungnya.
+        var length = code.Mode == CodeMode.Instant ? code.LeadMs + code.LagMs : 10_000;
+        if (length <= 0) length = 10_000;
+        var start = Math.Max(0, Math.Min(startMs, DurationMs - length));
+        Commit([Create(code.Name, start, start + length, team)]);
+        return LastCreatedId!.Value;
+    }
+
+    /// <summary>
+    /// Menempel salinan event di waktu lain. Label, catatan, pemain, dan lokasi ikut; gambar hanya
+    /// ikut bila waktunya sama persis, karena menempel pada frame tertentu.
+    /// </summary>
+    public Guid Paste(MatchEvent source, long startMs)
+    {
+        var length = source.EndMs - source.StartMs;
+        var start = Math.Max(0, Math.Min(startMs, DurationMs - length));
+        var same = source.VideoId == VideoId && start == source.StartMs;
+        Commit([source with
+        {
+            Id = Guid.NewGuid(),
+            VideoId = VideoId,
+            StartMs = start,
+            EndMs = Math.Min(DurationMs, start + length),
+            Drawings = same ? [.. source.Drawings.Select(s => s with { Id = Guid.NewGuid() })] : []
+        }]);
+        return LastCreatedId!.Value;
+    }
+
+    /// <summary>Menambah event hasil impor; satu langkah Urungkan.</summary>
+    public void Add(IReadOnlyList<MatchEvent> events)
+    {
+        if (events.Count > 0) Commit([.. events]);
     }
 
     public void StopAll(long nowMs) => Close(_open.ToList(), nowMs);
@@ -127,6 +174,13 @@ public sealed class TaggingSession
         Apply(_events.Where(e => e.Id != id).ToList());
     }
 
+    /// <summary>Hapus banyak event sekaligus; satu langkah Urungkan.</summary>
+    public void Delete(IReadOnlyCollection<Guid> ids)
+    {
+        if (!_events.Any(e => ids.Contains(e.Id))) return;
+        Apply(_events.Where(e => !ids.Contains(e.Id)).ToList());
+    }
+
     /// <summary>Menambah label, atau mengganti label lain dalam grup yang sama.</summary>
     public void SetLabel(Guid id, EventLabel label) => Update(id, e =>
         e.Labels.Contains(label)
@@ -144,21 +198,61 @@ public sealed class TaggingSession
         Apply(next.OrderBy(e => e.StartMs).ToList());
     }
 
+    /// <summary>Terisi bila Urungkan atau Ulangi terakhir mengenai editan video, bukan tag.</summary>
+    public EditChange? EditChange { get; private set; }
+
+    public void RecordEdit(Guid videoId, VideoEdit before, VideoEdit after, string? mergeKey = null)
+    {
+        var now = Environment.TickCount64;
+        if (mergeKey is not null && _redo.Count == 0 && _undo.Last?.Value is EditStep last &&
+            last.Key == mergeKey && last.VideoId == videoId && now - last.At < MergeMs)
+        {
+            _undo.Last.Value = last with { After = after, At = now };
+            return;
+        }
+        Push(new EditStep(videoId, before, after, mergeKey, now));
+        _redo.Clear();
+    }
+
     public bool Undo()
     {
-        if (_undo.Last is null) return false;
-        _redo.Push(_events);
-        _events = _undo.Last.Value;
+        if (_undo.Last?.Value is not { } step) return false;
         _undo.RemoveLast();
+        EditChange = null;
+        if (step is EditStep edit)
+        {
+            _redo.Push(edit with { Key = null });
+            EditChange = new(edit.VideoId, edit.Before);
+        }
+        else
+        {
+            _redo.Push(new EventStep(_events));
+            _events = ((EventStep)step).Events;
+        }
         return true;
     }
 
     public bool Redo()
     {
-        if (!_redo.TryPop(out var next)) return false;
-        _undo.AddLast(_events);
-        _events = next;
+        if (!_redo.TryPop(out var step)) return false;
+        EditChange = null;
+        if (step is EditStep edit)
+        {
+            Push(edit);
+            EditChange = new(edit.VideoId, edit.After);
+        }
+        else
+        {
+            Push(new EventStep(_events));
+            _events = ((EventStep)step).Events;
+        }
         return true;
+    }
+
+    private void Push(Step step)
+    {
+        _undo.AddLast(step);
+        if (_undo.Count > HistoryLimit) _undo.RemoveFirst();
     }
 
     private void Close(List<(CodeButton Code, long StartMs, string Team)> items, long nowMs)
@@ -193,8 +287,7 @@ public sealed class TaggingSession
 
     private void Apply(List<MatchEvent> next)
     {
-        _undo.AddLast(_events);
-        if (_undo.Count > HistoryLimit) _undo.RemoveFirst();
+        Push(new EventStep(_events));
         _redo.Clear();
         _events = next;
     }
