@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.10.0
+# Panduan uji Rekno Sport 0.11.0
 
 ## Pasang
 
