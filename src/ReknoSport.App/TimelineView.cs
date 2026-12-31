@@ -276,7 +276,8 @@ public sealed class TimelineView : FrameworkElement
         var head = XOf(Math.Min(_positionMs, _durationMs));
         dc.DrawRectangle(Brushes.White, null, new Rect(head - 1, 8, 2, Math.Max(0, ActualHeight - 8)));
         var time = Text(Clock(_positionMs), 11, Ink, "Bahnschrift");
-        var flag = new Rect(head - time.Width / 2 - 5, 0, time.Width + 10, 17);
+        // Di ujung kiri, label tidak boleh tertutup kolom nama jalur.
+        var flag = new Rect(Math.Max(_offset + LabelWidth, head - time.Width / 2 - 5), 0, time.Width + 10, 17);
         dc.DrawRoundedRectangle(Accent, null, flag, 4, 4);
         dc.DrawText(time, new Point(flag.Left + 5, 2));
 

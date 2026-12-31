@@ -177,7 +177,7 @@
                     IsMoveToPointEnabled="True" VerticalAlignment="Center" ValueChanged="OnZoomChanged"/>
             <TextBlock DockPanel.Dock="Right" Text="Zoom" Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
             <TextBlock Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
-                       Text="Seret garis putih untuk mencari momen. Seret kode dari panel kanan ke sini. Klik kanan untuk menu lain. Ctrl+scroll untuk zoom."/>
+                       Text="Seret garis putih atau kode dari panel kanan. Klik kanan: menu."/>
           </DockPanel>
           <ScrollViewer x:Name="TimelineScroll" Focusable="False" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll"
