@@ -102,7 +102,7 @@ public static class StatPanels
                 if (row[0].Length == 0) continue;
                 for (var c = 1; c < row.Count; c++)
                 {
-                    if (row[c].Length == 0 || (panel == Map && table.Headers[c].Equals("Tim", StringComparison.OrdinalIgnoreCase)))
+                    if (row[c].Length == 0 || table.Headers[c].Trim().Equals("Tim", StringComparison.OrdinalIgnoreCase))
                         continue;
                     var value = Number(row[c]) ?? throw new FormatException(
                         $"Tabel {name}, baris {r + 2}, kolom {table.Headers[c]}: \"{row[c]}\" bukan angka.");

@@ -164,6 +164,8 @@ public partial class MainWindow : Window
         items.AddRange(_players.Select(p => new PlayerItem(p.Id, $"{p.Number} {p.Name}")));
         FilterPlayer.ItemsSource = items;
         FilterPlayer.SelectedIndex = 0;
+        Timeline.Players = _players;
+        BuildSquadList();
     }
 
     private void LoadVideos(Guid? select)
@@ -336,6 +338,8 @@ public partial class MainWindow : Window
         var shown = filter.Apply(_session.Events, _periods)
             .OrderBy(e => order.GetValueOrDefault(e.VideoId)).ThenBy(e => e.StartMs).ToList();
         _shown = shown;
+        BuildSquadList();
+        BuildNotes();
         var numbers = _players.ToDictionary(p => p.Id, p => p.Number);
         var items = shown.Select(e =>
         {
@@ -602,6 +606,7 @@ public partial class MainWindow : Window
     {
         var target = Target;
         _stripMinute = CurrentMinute;
+        BuildTimelinePlayers(target);
         PlayerPanel.Children.Clear();
         var side = target?.Team.Length > 0 ? target.Team : Team;
         var teamId = side == "Lawan" ? _match.OpponentTeamId : _match.OurTeamId;
@@ -999,11 +1004,6 @@ public partial class MainWindow : Window
         VideoBox.SelectedItem = VideoBox.Items.OfType<VideoItem>().FirstOrDefault(v => v.Video.Id == target.VideoId);
     }
 
-    // XML bergaya Sportscode merujuk ke satu video.
-    private void OnExportXml(object sender, RoutedEventArgs e) =>
-        Export("XML|*.xml", path => SportscodeXml
-            .Export(_session.Events.Where(x => x.VideoId == _video?.Id), _codes).Save(path));
-
     private void OnExportCsv(object sender, RoutedEventArgs e) =>
         Export("CSV|*.csv", path => File.WriteAllText(path,
             CsvExport.Build(_session.Events, _periods, _videos, _players), new UTF8Encoding(true)));
@@ -1023,27 +1023,6 @@ public partial class MainWindow : Window
     {
         PauseVideo();
         new PlaylistWindow(_library, _match, _shown, Target) { Owner = this }.ShowDialog();
-    }
-
-    private void OnImportXml(object sender, RoutedEventArgs e)
-    {
-        if (_video is null)
-        {
-            StatusText.Text = "Tambah video dulu.";
-            return;
-        }
-        var dialog = new OpenFileDialog { Filter = "XML|*.xml" };
-        if (dialog.ShowDialog(this) != true) return;
-        try
-        {
-            var imported = SportscodeXml.Import(XDocument.Load(dialog.FileName))
-                .Select(x => x with { VideoId = _video.Id }).ToList();
-            ApplyImport(imported);
-        }
-        catch (Exception ex)
-        {
-            Ui.Error(this, $"Impor gagal: {ex.Message}");
-        }
     }
 
     private void Export(string filter, Action<string> write)
@@ -1111,8 +1090,8 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Back) DeleteLast();
         else if (e.Key == Key.Delete)
         {
-            // Hanya klip yang dipilih, bukan "yang terakhir dibuat".
-            if (EventList.SelectedItem is EventItem item) DeleteClips([item.Id]);
+            // Hanya yang dipilih, bukan "yang terakhir dibuat".
+            DeleteSelection();
         }
         else if (!e.IsRepeat && FindCode(e.Key) is { } code) Press(code);
         else e.Handled = false;

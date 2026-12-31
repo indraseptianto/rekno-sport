@@ -46,8 +46,8 @@
                 <MenuItem Header="Editor template" Click="OnEditTemplate"/>
                 <MenuItem Header="Impor template" Click="OnImportTemplate"/>
                 <MenuItem Header="Ekspor template" Click="OnExportTemplate"/>
-                <MenuItem Header="Impor XML" Click="OnImportXml"/>
-                <MenuItem Header="Ekspor XML" Click="OnExportXml"/>
+                <MenuItem Header="Impor event…" Click="OnImportList"/>
+                <MenuItem Header="Ekspor event…" Click="OnExportList"/>
                 <MenuItem Header="Ekspor CSV" Click="OnExportCsv"/>
                 <Separator/>
                 <MenuItem Header="Impor Excel" Click="OnImportExcel"/>
@@ -138,7 +138,7 @@
     </TabControl>
 
     <!-- Timeline dan daftar -->
-    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="300">
+    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="330">
       <TabItem Header="Timeline">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="8,4" LastChildFill="False">
@@ -150,16 +150,16 @@
                 <TextBlock Text="&#xE7A6;" FontFamily="Segoe MDL2 Assets"/>
               </Button>
               <Border Width="1" Background="{StaticResource Line}" Margin="6,3"/>
-              <Button Style="{StaticResource Tool}" Click="OnToolSplit" ToolTip="Potong di garis (Ctrl+B): klip terpilih, atau video">
+              <Button Style="{StaticResource Tool}" Click="OnToolSplit" ToolTip="Potong video di garis (Ctrl+B)">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE8C6;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
                   <TextBlock Text="Potong"/>
                 </StackPanel>
               </Button>
               <Button Style="{StaticResource Tool}" Click="OnToolTrimLeft" Content="Hapus kiri"
-                      ToolTip="Buang bagian di kiri garis: klip terpilih, atau potongan video"/>
+                      ToolTip="Hapus video di kiri garis sampai potongan sebelumnya"/>
               <Button Style="{StaticResource Tool}" Click="OnToolTrimRight" Content="Hapus kanan"
-                      ToolTip="Buang bagian di kanan garis: klip terpilih, atau potongan video"/>
+                      ToolTip="Hapus video di kanan garis sampai potongan berikutnya"/>
               <Button Style="{StaticResource Tool}" Click="OnToolDelete" ToolTip="Hapus yang dipilih: klip, bagian video, atau frame beku">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -179,6 +179,13 @@
             <TextBlock Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
                        Text="Seret garis putih atau kode dari panel kanan. Klik kanan: menu."/>
           </DockPanel>
+          <DockPanel DockPanel.Dock="Bottom" Margin="8,2,8,0">
+            <TextBlock Text="Pemain" Style="{StaticResource MutedText}" Margin="0,0,8,0" VerticalAlignment="Center"
+                       ToolTip="Klik untuk menautkan ke klip terpilih, atau seret ke klip"/>
+            <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="TimelinePlayers" Orientation="Horizontal"/>
+            </ScrollViewer>
+          </DockPanel>
           <ScrollViewer x:Name="TimelineScroll" Focusable="False" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll"
                         PreviewMouseWheel="OnTimelineWheel">
@@ -189,6 +196,8 @@
       <TabItem Header="Daftar event">
         <DockPanel>
           <WrapPanel DockPanel.Dock="Top" Margin="8,6,8,2">
+            <Button Content="Impor" Click="OnImportList" Margin="0,0,6,4" Padding="10,3"/>
+            <Button Content="Ekspor" Click="OnExportList" Margin="0,0,16,4" Padding="10,3"/>
             <ComboBox x:Name="FilterCode" Width="150" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
             <ComboBox x:Name="FilterTeam" MinWidth="132" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
             <ComboBox x:Name="FilterPlayer" Width="150" Margin="0,0,6,4" Focusable="False" SelectionChanged="OnFilterChanged"/>
@@ -219,6 +228,33 @@
             </ListBox.ItemTemplate>
           </ListBox>
         </DockPanel>
+      </TabItem>
+      <TabItem x:Name="NotesTab" Header="Catatan">
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Top" Margin="8,6,8,2">
+            <Button Content="Tambah di posisi ini" Click="OnAddNote" Margin="0,0,6,4" Padding="10,3"/>
+            <Button Content="Ubah" Click="OnEditNote" Margin="0,0,6,4" Padding="10,3"/>
+            <Button Content="Hapus" Click="OnRemoveNote" Margin="0,0,6,4" Padding="10,3"/>
+          </WrapPanel>
+          <ListBox x:Name="NoteList" Focusable="False" MouseDoubleClick="OnNoteDoubleClick"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="PlayerTab" Header="Klip pemain">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260"/>
+            <ColumnDefinition/>
+          </Grid.ColumnDefinitions>
+          <ListBox x:Name="SquadList" Focusable="False" SelectionChanged="OnSquadSelected"/>
+          <DockPanel Grid.Column="1">
+            <WrapPanel DockPanel.Dock="Top" Margin="8,6,8,2">
+              <Button x:Name="PlayPlayerButton" Content="Putar semua" Click="OnPlayPlayer" Margin="0,0,6,4" Padding="10,3"/>
+              <Button x:Name="ExportPlayerButton" Content="Ekspor video pemain" Click="OnExportPlayer" Margin="0,0,12,4" Padding="10,3"/>
+              <TextBlock x:Name="PlayerHint" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+            </WrapPanel>
+            <ListBox x:Name="PlayerClips" Focusable="False" MouseDoubleClick="OnPlayerClipDoubleClick"/>
+          </DockPanel>
+        </Grid>
       </TabItem>
     </TabControl>
     <Thumb DockPanel.Dock="Bottom" Height="6" Cursor="SizeNS" DragDelta="OnResizeBottom" Focusable="False"

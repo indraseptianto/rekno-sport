@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.12.0
+# Panduan uji Rekno Sport 0.13.0
 
 ## Pasang
 
@@ -109,3 +109,12 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 - [ ] Matikan **Tampilkan data impor**: angka dari tag kembali
 - [ ] Seret garis putih di timeline, lalu **Potong**, **Hapus kiri**, **Hapus kanan**, **Hapus**, dan `Ctrl+Z`
 - [ ] Ulangi dengan satu klip dipilih: yang dipotong klipnya, bukan videonya
+
+## M. Hapus potongan, catatan, format data, dua tim, lineup, klip pemain
+
+1. Potong video di dua tempat, klik potongan tengah, tekan **Delete**. Potongan itu hilang dari timeline dan sambungannya bergaris merah. Klik kanan garis merah atau `Ctrl+Z` untuk mengembalikan.
+2. Tab **Daftar event**: tombol **Impor** dan **Ekspor** menampilkan daftar format. Coba dengan file asli dari aplikasi yang Anda pakai; format-format ini belum diuji dengan file asli.
+3. Klik kanan strip video, **Tambah catatan momen…**. Lihat hasilnya di tab **Catatan**.
+4. **Statistik**: Matrix, Ringkasan, Peta, dan Template menampilkan dua tim.
+5. **Lineup**: Template, isi, lalu Impor. Atau **Tambah pemain** satu per satu.
+6. Pilih klip di timeline, klik nama pemain di bawahnya (atau seret nama ke klip). Buka tab **Klip pemain**, klik pemain, lalu **Putar semua** atau **Ekspor video pemain**.

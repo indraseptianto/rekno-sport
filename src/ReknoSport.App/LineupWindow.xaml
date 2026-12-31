@@ -1,9 +1,20 @@
 <Window x:Class="ReknoSport.App.LineupWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Style="{StaticResource AppWindow}"
-        Title="Susunan pemain" Width="640" Height="520" WindowStartupLocation="CenterOwner">
+        Title="Susunan pemain" Width="720" Height="600" WindowStartupLocation="CenterOwner">
   <DockPanel Margin="8">
     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
                Text="Centang Starter atau Cadangan. Pergantian: isi menit Masuk dan Keluar."/>
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Button Content="Impor" Click="OnImport" Padding="10,3" Margin="0,0,6,0" ToolTip="Excel atau JSON"/>
+      <Button Content="Ekspor" Click="OnExport" Padding="10,3" Margin="0,0,6,0"/>
+      <Button Content="Template" Click="OnTemplate" Padding="10,3" Margin="0,0,16,0"/>
+      <ComboBox x:Name="NewTeam" MinWidth="120" Margin="0,0,6,0"/>
+      <TextBlock Text="No." VerticalAlignment="Center" Margin="0,0,4,0"/>
+      <TextBox x:Name="NewNumber" Width="40" Margin="0,0,6,0"/>
+      <TextBlock Text="Nama" VerticalAlignment="Center" Margin="0,0,4,0"/>
+      <TextBox x:Name="NewName" Width="140" Margin="0,0,6,0"/>
+      <Button Content="Tambah pemain" Click="OnAddPlayer" Padding="10,3"/>
+    </WrapPanel>
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
       <Button Content="Simpan" Click="OnSave" Padding="16,4" Margin="0,0,6,0"/>
       <Button Content="Batal" IsCancel="True" Padding="16,4"/>
