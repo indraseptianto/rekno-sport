@@ -248,7 +248,11 @@ public sealed class Library
     public void SaveStats(Guid matchId, string panel, List<StatTable> tables)
     {
         var record = StatRecord.For(matchId, panel, tables);
-        Upsert(record, record.Id);
+        using var db = Open();
+        var existing = db.Stats.Find(record.Id);
+        if (existing is null) db.Stats.Add(record);
+        else existing.Json = record.Json;
+        db.SaveChanges();
     }
 
     public void DeleteStats(Guid matchId, string panel)
