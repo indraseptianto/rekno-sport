@@ -62,6 +62,7 @@ public sealed class TimelineView : FrameworkElement
     public const string CodeFormat = "ReknoSport.Code";
 
     private (string Code, long Ms)? _ghost;
+    private double? _hover;
 
     private VideoEdit _edit = new();
     private Span? _piece;
@@ -263,9 +264,21 @@ public sealed class TimelineView : FrameworkElement
             dc.DrawText(label, new Point(tag.X + 8, tag.Y + 3));
         }
 
+        // Garis bantu mengikuti kursor, seperti di editor video.
+        if (_hover is { } hover && !IsDragging && _ghost is null)
+        {
+            dc.DrawRectangle(Muted, null, new Rect(hover - 0.5, Ruler, 1, Math.Max(0, ActualHeight - Ruler)));
+            var at = Text(Clock(Ms(hover)), 11, Muted, "Bahnschrift");
+            dc.DrawRectangle(Ink, null, new Rect(hover + 3, Ruler + Strip - 4, at.Width + 6, at.Height));
+            dc.DrawText(at, new Point(hover + 6, Ruler + Strip - 4));
+        }
+
         var head = XOf(Math.Min(_positionMs, _durationMs));
         dc.DrawRectangle(Brushes.White, null, new Rect(head - 1, 8, 2, Math.Max(0, ActualHeight - 8)));
-        dc.DrawRoundedRectangle(Accent, null, new Rect(head - 7, 0, 14, 14), 4, 4);
+        var time = Text(Clock(_positionMs), 11, Ink, "Bahnschrift");
+        var flag = new Rect(head - time.Width / 2 - 5, 0, time.Width + 10, 17);
+        dc.DrawRoundedRectangle(Accent, null, flag, 4, 4);
+        dc.DrawText(time, new Point(flag.Left + 5, 2));
 
         dc.DrawRectangle(Panel, null, new Rect(_offset, 0, LabelWidth, ActualHeight));
         dc.DrawText(Text("Video", 12, Muted), new Point(_offset + 10, Ruler + Strip / 2 - 8));
@@ -280,6 +293,21 @@ public sealed class TimelineView : FrameworkElement
             name.Trimming = TextTrimming.CharacterEllipsis;
             dc.DrawText(name, new Point(_offset + 20, y + 6));
         }
+    }
+
+    private static string Clock(long ms) => $"{ms / 60000:00}:{ms / 1000 % 60:00}.{ms / 100 % 10}";
+
+    private bool NearPlayhead(Point point) => Math.Abs(point.X - XOf(Math.Min(_positionMs, _durationMs))) <= 5;
+
+    // Pegangan potong klip terpilih lebih penting daripada garis yang menumpuk di atasnya.
+    private bool GrabsPlayhead(Point point) =>
+        NearPlayhead(point) && !(point.Y >= Ruler + Strip && HitClip(point) is { } hit &&
+                                 hit.Event.Id == _selected && hit.Mode != ClipDragMode.Move);
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        _hover = null;
+        InvalidateVisual();
     }
 
     private void DrawStrip(DrawingContext dc, double left, double right)
@@ -411,7 +439,7 @@ public sealed class TimelineView : FrameworkElement
             ZoomClicked?.Invoke(key.AtMs);
             return;
         }
-        var hit = point.Y >= Ruler + Strip ? HitClip(point) : null;
+        var hit = point.Y >= Ruler + Strip && !GrabsPlayhead(point) ? HitClip(point) : null;
         if (hit is null)
         {
             if (point.Y >= Ruler && point.Y < Ruler + Strip) VideoClicked?.Invoke(Ms(point.X));
@@ -449,6 +477,12 @@ public sealed class TimelineView : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var point = e.GetPosition(this);
+        double? hover = point.X > _offset + LabelWidth && point.X <= XOf(_durationMs) ? point.X : null;
+        if (hover != _hover)
+        {
+            _hover = hover;
+            InvalidateVisual();
+        }
         if (_scrubbing) Scrub(point.X);
         else if (_drag is { } clip)
         {
@@ -470,6 +504,11 @@ public sealed class TimelineView : FrameworkElement
             var tip = string.IsNullOrEmpty(note) ? null : note;
             if (!Equals(ToolTip, tip)) ToolTip = tip;
             var mode = point.Y >= Ruler + Strip && point.X > _offset + LabelWidth ? HitClip(point)?.Mode : null;
+            if (point.X > _offset + LabelWidth && GrabsPlayhead(point))
+            {
+                Cursor = Cursors.SizeWE;
+                return;
+            }
             Cursor = mode switch
             {
                 ClipDragMode.Move => Cursors.Hand,

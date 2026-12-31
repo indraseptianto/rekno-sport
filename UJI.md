@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.11.0
+# Panduan uji Rekno Sport 0.12.0
 
 ## Pasang
 
@@ -101,3 +101,11 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 3. Tonton hasilnya: slide pembuka, slide tiap klip, transisi pudar, dan klipnya.
 4. Beri slow motion, zoom, atau rekam suara di salah satu klip dari tab **Edit**, lalu buat lagi. Semuanya harus ikut.
 5. Coba **Batal** saat sedang dibuat.
+
+## L. Simpan, statistik per panel, dan toolbar timeline
+
+- [ ] `Ctrl+S` atau tombol **Simpan** (juga saat mengetik catatan). File ada di `Dokumen\Rekno Sport\Proyek`
+- [ ] **Statistik**: di tiap panel coba **Template**, isi di Excel, **Impor**, lalu **Ekspor** ke Excel dan JSON
+- [ ] Matikan **Tampilkan data impor**: angka dari tag kembali
+- [ ] Seret garis putih di timeline, lalu **Potong**, **Hapus kiri**, **Hapus kanan**, **Hapus**, dan `Ctrl+Z`
+- [ ] Ulangi dengan satu klip dipilih: yang dipotong klipnya, bukan videonya

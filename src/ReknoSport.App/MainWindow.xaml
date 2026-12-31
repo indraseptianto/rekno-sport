@@ -10,6 +10,11 @@
     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Focusable" Value="False"/>
     </Style>
+    <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="9,3"/>
+      <Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="Focusable" Value="False"/>
+    </Style>
     <Style x:Key="Chip" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="Padding" Value="10,4"/>
@@ -29,6 +34,7 @@
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button x:Name="DrawButton" Content="Gambar" Style="{StaticResource Primary}" Focusable="False"
                   Click="OnDraw" Margin="0,0,12,0" ToolTip="Bekukan frame ini dan gambar di atasnya (F2)"/>
+          <Button Content="Simpan" Click="OnSave" Margin="0,0,6,0" ToolTip="Simpan proyek (Ctrl+S)"/>
           <Button Content="Statistik" Click="OnStats" Margin="0,0,6,0"/>
           <Button Content="Playlist" Click="OnPlaylists" Margin="0,0,6,0"/>
           <Button Content="Lineup" Click="OnLineup" Margin="0,0,6,0"/>
@@ -132,15 +138,46 @@
     </TabControl>
 
     <!-- Timeline dan daftar -->
-    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="270">
+    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="300">
       <TabItem Header="Timeline">
         <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="8,4" LastChildFill="False">
+            <StackPanel Orientation="Horizontal">
+              <Button Style="{StaticResource Tool}" Click="OnToolUndo" ToolTip="Urungkan (Ctrl+Z)">
+                <TextBlock Text="&#xE7A7;" FontFamily="Segoe MDL2 Assets"/>
+              </Button>
+              <Button Style="{StaticResource Tool}" Click="OnToolRedo" ToolTip="Ulangi (Ctrl+Y)">
+                <TextBlock Text="&#xE7A6;" FontFamily="Segoe MDL2 Assets"/>
+              </Button>
+              <Border Width="1" Background="{StaticResource Line}" Margin="6,3"/>
+              <Button Style="{StaticResource Tool}" Click="OnToolSplit" ToolTip="Potong di garis (Ctrl+B): klip terpilih, atau video">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE8C6;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <TextBlock Text="Potong"/>
+                </StackPanel>
+              </Button>
+              <Button Style="{StaticResource Tool}" Click="OnToolTrimLeft" Content="Hapus kiri"
+                      ToolTip="Buang bagian di kiri garis: klip terpilih, atau potongan video"/>
+              <Button Style="{StaticResource Tool}" Click="OnToolTrimRight" Content="Hapus kanan"
+                      ToolTip="Buang bagian di kanan garis: klip terpilih, atau potongan video"/>
+              <Button Style="{StaticResource Tool}" Click="OnToolDelete" ToolTip="Hapus yang dipilih: klip, bagian video, atau frame beku">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                  <TextBlock Text="Hapus"/>
+                </StackPanel>
+              </Button>
+              <Border Width="1" Background="{StaticResource Line}" Margin="6,3"/>
+              <Button Style="{StaticResource Tool}" Click="OnToolFreeze" Content="Bekukan" ToolTip="Tahan frame di garis (Ctrl+F)"/>
+              <Button Style="{StaticResource Tool}" Click="OnToolEdit" Content="Slow motion, zoom, suara"
+                      ToolTip="Buka tab Edit"/>
+            </StackPanel>
+          </DockPanel>
           <DockPanel DockPanel.Dock="Bottom" Margin="8,4">
             <Slider x:Name="ZoomSlider" DockPanel.Dock="Right" Width="150" Minimum="0" Maximum="1" Focusable="False"
                     IsMoveToPointEnabled="True" VerticalAlignment="Center" ValueChanged="OnZoomChanged"/>
             <TextBlock DockPanel.Dock="Right" Text="Zoom" Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
             <TextBlock Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
-                       Text="Klik kanan untuk salin, catatan, potong, dan bekukan. Seret kode dari panel kanan ke sini. Ctrl+scroll untuk zoom."/>
+                       Text="Seret garis putih untuk mencari momen. Seret kode dari panel kanan ke sini. Klik kanan untuk menu lain. Ctrl+scroll untuk zoom."/>
           </DockPanel>
           <ScrollViewer x:Name="TimelineScroll" Focusable="False" HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Auto" ScrollChanged="OnTimelineScroll"

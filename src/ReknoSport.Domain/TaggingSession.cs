@@ -86,6 +86,24 @@ public sealed class TaggingSession
         return LastCreatedId!.Value;
     }
 
+    /// <summary>
+    /// Memotong klip menjadi dua di waktu tertentu (satu langkah Urungkan). False bila titiknya
+    /// terlalu dekat ujung klip.
+    /// </summary>
+    public bool Split(Guid id, long atMs)
+    {
+        const long minimum = 200;
+        var e = _events.FirstOrDefault(x => x.Id == id);
+        if (e is null || atMs - e.StartMs < minimum || e.EndMs - atMs < minimum) return false;
+        var first = e with { EndMs = atMs, Drawings = [.. e.Drawings.Where(s => s.TimeMs < atMs)] };
+        var second = e with
+        {
+            Id = Guid.NewGuid(), StartMs = atMs, Drawings = [.. e.Drawings.Where(s => s.TimeMs >= atMs)]
+        };
+        Apply(_events.Select(x => x.Id == id ? first : x).Append(second).OrderBy(x => x.StartMs).ToList());
+        return true;
+    }
+
     /// <summary>Menambah event hasil impor; satu langkah Urungkan.</summary>
     public void Add(IReadOnlyList<MatchEvent> events)
     {

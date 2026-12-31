@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using ReknoSport.Data;
 using ReknoSport.Domain;
+using ReknoSport.Reports;
 using Xunit;
 
 namespace ReknoSport.Tests;
@@ -155,6 +156,63 @@ public sealed class PackageAndUndoTests : IDisposable
         // 1 + 2 (setengah kecepatan) + 1 + 1 + 3 detik beku.
         Assert.Equal(8_000, edit.OutputMs(parts, 6_000));
         Assert.Empty(edit.Apply(item with { StartMs = 4_100, EndMs = 4_900 }, 20_000));
+    }
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("json")]
+    public void Tabel_statistik_bolak_balik(string type)
+    {
+        var events = new List<MatchEvent>
+        {
+            new() { Id = Guid.NewGuid(), Code = "=Gol", StartMs = 0, EndMs = 1_500, Location = new(0.25, 0.5) }
+        };
+        var summary = StatPanels.FromSummary(Statistics.ByCode(events), []);
+        var file = At($"r.{type}");
+        StatSheet.Save(summary, file);
+        var read = StatPanels.Check(StatPanels.Summary, StatSheet.Load(file));
+        Assert.Equal(["=Gol", "1", "0", "0", "", "1.5"], read.Single(t => t.Name == "Kode").Rows.Single());
+
+        StatSheet.Save([StatPanels.FromEvents(events)], file);
+        var point = Assert.Single(StatPanels.ToEvents(StatPanels.Check(StatPanels.Map, StatSheet.Load(file))[0]));
+        Assert.Equal(new PitchPoint(0.25, 0.5), point.Location);
+        Assert.Null(point.EndLocation);
+    }
+
+    [Fact]
+    public void Tabel_statistik_yang_salah_ditolak()
+    {
+        static StatTable Matrix(params string[] row) => new("Matrix", ["Kode", "Total"], [[.. row]]);
+        Assert.Throws<FormatException>(() => StatPanels.Check(StatPanels.Matrix, [Matrix("Gol", "banyak")]));
+        Assert.Throws<FormatException>(() => StatPanels.Check(StatPanels.Matrix, [Matrix("", "")]));
+        Assert.Throws<FormatException>(() => StatPanels.Check(StatPanels.Map, [Matrix("Gol", "1")]));
+    }
+
+    [Fact]
+    public void Statistik_impor_ikut_di_paket_proyek()
+    {
+        var (library, match, _) = Seed();
+        library.SaveStats(match.Id, StatPanels.Matrix, [new("Matrix", ["Kode", "Total"], [["Gol", "3"]])]);
+        ProjectPackage.Export(library, match.Id, At("p.zip"), false, null, default);
+        var other = new Library(At("tujuan.db"));
+        var imported = ProjectPackage.Import(other, At("p.zip"), At("data"), null, default).Match;
+        Assert.Equal("3", other.LoadStats(imported.Id)[StatPanels.Matrix][0].Rows[0][1]);
+        other.DeleteStats(imported.Id, StatPanels.Matrix);
+        Assert.Empty(other.LoadStats(imported.Id));
+    }
+
+    [Fact]
+    public void Potong_klip_jadi_dua_satu_langkah_urungkan()
+    {
+        var session = new TaggingSession();
+        var id = session.Insert(FootballTemplate.Default.Single(c => c.Name == "Gol"), 20_000, "Kita");
+        var whole = session.Events[0];
+        Assert.False(session.Split(id, whole.StartMs + 50));
+        Assert.True(session.Split(id, whole.StartMs + 1_000));
+        Assert.Equal(2, session.Events.Count);
+        Assert.Equal(session.Events[0].EndMs, session.Events[1].StartMs);
+        session.Undo();
+        Assert.Equal(whole, Assert.Single(session.Events));
     }
 
     [Fact]

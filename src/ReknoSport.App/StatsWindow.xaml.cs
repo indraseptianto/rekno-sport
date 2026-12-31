@@ -27,6 +27,9 @@ public partial class StatsWindow : Window
     private readonly List<Player> _players;
     private readonly List<Period> _periods;
     private readonly List<Video> _videos;
+    private readonly Dictionary<string, List<StatTable>> _imported;
+    private readonly HashSet<string> _showImported = [];
+    private readonly Dictionary<string, (CheckBox Toggle, Button Remove)> _bars = [];
 
     public StatsWindow(Library library, Match match, List<MatchEvent> events)
     {
@@ -37,26 +40,60 @@ public partial class StatsWindow : Window
         _players = [.. library.Players(match.OurTeamId), .. library.Players(match.OpponentTeamId)];
         _periods = library.Periods(match.Id);
         _videos = library.Videos(match.Id);
+        _imported = library.LoadStats(match.Id);
         InitializeComponent();
+        BuildBar(MatrixBar, StatPanels.Matrix);
+        BuildBar(SummaryBar, StatPanels.Summary);
+        BuildBar(MapBar, StatPanels.Map);
 
         InfoText.Text = $"{events.Count} event (sesuai filter)";
-        var possession = Statistics.Possession(events, _codes);
-        PossessionText.Text = possession.Count == 0
-            ? ""
-            : "Penguasaan: " + string.Join("   ", possession.Select(p => $"{p.Name} {p.Percent:0}%"));
-        Fill(CodeGrid, "Kode", Statistics.ByCode(events));
-        Fill(PlayerGrid, "Pemain", Statistics.ByPlayer(events, _players));
+        ShowSummary();
 
         ColumnsBox.ItemsSource = Enum.GetValues<MatrixColumns>();
         ColumnsBox.SelectedIndex = 0;
         MapModeBox.ItemsSource = Enum.GetValues<PitchMapMode>();
         MapModeBox.SelectedIndex = 0;
-        MapCodeBox.ItemsSource = new[] { AllCodes }.Concat(events.Select(e => e.Code).Distinct().Order()).ToList();
-        MapCodeBox.SelectedIndex = 0;
+        ListMapCodes();
+    }
+
+    private bool Showing(string panel) => _showImported.Contains(panel) && _imported.ContainsKey(panel);
+
+    private void ShowSummary()
+    {
+        if (Showing(StatPanels.Summary))
+        {
+            PossessionText.Text = "";
+            foreach (var (grid, name) in new[] { (CodeGrid, "Kode"), (PlayerGrid, "Pemain") })
+                FillImported(grid, _imported[StatPanels.Summary].FirstOrDefault(t => t.Name == name));
+            return;
+        }
+        var possession = Statistics.Possession(_events, _codes);
+        PossessionText.Text = possession.Count == 0
+            ? ""
+            : "Penguasaan: " + string.Join("   ", possession.Select(p => $"{p.Name} {p.Percent:0}%"));
+        Fill(CodeGrid, "Kode", Statistics.ByCode(_events));
+        Fill(PlayerGrid, "Pemain", Statistics.ByPlayer(_events, _players));
+    }
+
+    private static void FillImported(DataGrid grid, StatTable? table)
+    {
+        grid.ItemsSource = null;
+        grid.Columns.Clear();
+        if (table is null) return;
+        for (var i = 0; i < table.Headers.Count; i++)
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header = table.Headers[i],
+                Binding = new Binding($"[{i}]"),
+                Width = i == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 90
+            });
+        grid.ItemsSource = table.Rows;
     }
 
     private static void Fill(DataGrid grid, string first, List<SummaryRow> rows)
     {
+        grid.ItemsSource = null;
+        grid.Columns.Clear();
         foreach (var (header, property) in new[]
                  {
                      (first, "Nama"), ("Jumlah", "Jumlah"), ("Berhasil", "Berhasil"), ("Gagal", "Gagal"),
@@ -75,9 +112,17 @@ public partial class StatsWindow : Window
 
     private void OnColumnsChanged(object sender, SelectionChangedEventArgs e) => BuildMatrix();
 
+    private Domain.Matrix CurrentMatrix() =>
+        Statistics.BuildMatrix(_events, (MatrixColumns)ColumnsBox.SelectedItem, _players, _periods);
+
     private void BuildMatrix()
     {
-        var matrix = Statistics.BuildMatrix(_events, (MatrixColumns)ColumnsBox.SelectedItem, _players, _periods);
+        var imported = Showing(StatPanels.Matrix) ? _imported[StatPanels.Matrix][0] : null;
+        // Tabel impor punya kolom sendiri.
+        ColumnsBox.IsEnabled = imported is null;
+        var matrix = imported is null ? CurrentMatrix() : new Domain.Matrix(
+            imported.Rows.Select(r => r[0]).ToList(), imported.Headers.Skip(1).ToList(),
+            new Dictionary<(string, string), IReadOnlyList<MatchEvent>>());
         MatrixGrid.Children.Clear();
         MatrixGrid.RowDefinitions.Clear();
         MatrixGrid.ColumnDefinitions.Clear();
@@ -100,6 +145,11 @@ public partial class StatsWindow : Window
             Add(new TextBlock { Text = matrix.Rows[r], Margin = new Thickness(2, 4, 12, 4) }, r + 1, 0);
             for (var c = 0; c < matrix.Columns.Count; c++)
             {
+                if (imported is not null)
+                {
+                    Add(new TextBlock { Text = imported.Rows[r][c + 1], Margin = new Thickness(8, 4, 8, 4) }, r + 1, c + 1);
+                    continue;
+                }
                 if (!matrix.Cells.TryGetValue((matrix.Rows[r], matrix.Columns[c]), out var events)) continue;
                 var button = new Button { Content = events.Count, MinWidth = 46, Margin = new Thickness(2) };
                 button.Click += (_, _) => Play(events);
@@ -116,11 +166,140 @@ public partial class StatsWindow : Window
         if (clips.Count > 0) new PlayerWindow(clips) { Owner = this }.ShowDialog();
     }
 
-    private void OnMapChanged(object sender, SelectionChangedEventArgs e)
+    private void OnMapChanged(object sender, SelectionChangedEventArgs e) => ShowMap();
+
+    private List<MatchEvent> MapEvents() =>
+        Showing(StatPanels.Map) ? StatPanels.ToEvents(_imported[StatPanels.Map][0]) : _events;
+
+    private void ListMapCodes()
+    {
+        MapCodeBox.ItemsSource = new[] { AllCodes }.Concat(MapEvents().Select(e => e.Code).Distinct().Order()).ToList();
+        MapCodeBox.SelectedIndex = 0;
+    }
+
+    private void ShowMap()
     {
         if (MapModeBox.SelectedItem is not PitchMapMode mode || MapCodeBox.SelectedItem is not string code) return;
-        Map.Show(_events.Where(x => code == AllCodes || x.Code == code).ToList(), _codes, mode);
+        Map.Show(MapEvents().Where(x => code == AllCodes || x.Code == code).ToList(), _codes, mode);
     }
+
+    // ---- Impor, ekspor, template per panel ----
+
+    private const string Files = "Excel|*.xlsx|JSON|*.json";
+
+    private void BuildBar(WrapPanel bar, string panel)
+    {
+        Button Add(string text, string tip, Action action)
+        {
+            var button = new Button { Content = text, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0), ToolTip = tip };
+            button.Click += (_, _) => action();
+            bar.Children.Add(button);
+            return button;
+        }
+
+        Add("Impor", "Tampilkan statistik dari file Excel atau JSON", () => OnImportPanel(panel));
+        Add("Ekspor", "Simpan isi panel ini ke Excel atau JSON",
+            () => SaveAs($"Statistik {panel}", path => ExportPanel(panel, path)));
+        Add("Template", "File kosong untuk diisi lalu diimpor",
+            () => SaveAs($"Template {panel}", path => SaveTemplate(panel, path)));
+        var toggle = new CheckBox
+        {
+            Content = "Tampilkan data impor", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0)
+        };
+        bar.Children.Add(toggle);
+        var remove = Add("Hapus data impor", "Data dari tag tidak ikut terhapus", () =>
+        {
+            _library.DeleteStats(_match.Id, panel);
+            _imported.Remove(panel);
+            ShowImported(panel, false);
+        });
+        _bars[panel] = (toggle, remove);
+        toggle.Click += (_, _) => ShowImported(panel, toggle.IsChecked == true);
+        ShowBarState(panel);
+    }
+
+    private void ShowBarState(string panel)
+    {
+        var (toggle, remove) = _bars[panel];
+        var has = _imported.ContainsKey(panel);
+        toggle.Visibility = remove.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        toggle.IsChecked = Showing(panel);
+    }
+
+    private void ShowImported(string panel, bool show)
+    {
+        if (show) _showImported.Add(panel);
+        else _showImported.Remove(panel);
+        ShowBarState(panel);
+        if (panel == StatPanels.Matrix) BuildMatrix();
+        else if (panel == StatPanels.Summary) ShowSummary();
+        else
+        {
+            ListMapCodes();
+            ShowMap();
+        }
+    }
+
+    private void OnImportPanel(string panel)
+    {
+        var dialog = new OpenFileDialog { Filter = "Excel atau JSON|*.xlsx;*.json" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            ImportPanel(panel, dialog.FileName);
+            InfoText.Text = "Data impor ditampilkan. Data dari tag tidak berubah.";
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(this, $"Impor gagal: {ex.Message}");
+        }
+    }
+
+    internal void ImportPanel(string panel, string path)
+    {
+        var tables = StatPanels.Check(panel, StatSheet.Load(path));
+        _library.SaveStats(_match.Id, panel, tables);
+        _imported[panel] = tables;
+        ShowImported(panel, true);
+    }
+
+    /// <summary>Menulis yang sedang tampil di panel.</summary>
+    internal void ExportPanel(string panel, string path) => StatSheet.Save(
+        Showing(panel) ? _imported[panel]
+        : panel == StatPanels.Matrix ? [StatPanels.FromMatrix(CurrentMatrix())]
+        : panel == StatPanels.Summary
+            ? StatPanels.FromSummary(Statistics.ByCode(_events), Statistics.ByPlayer(_events, _players))
+            : [StatPanels.FromEvents(_events)], path);
+
+    internal void SaveTemplate(string panel, string path)
+    {
+        var names = _codes.Select(c => c.Name).ToList();
+        List<string> Blank(string first, int width) => [first, .. Enumerable.Repeat("", width - 1)];
+        List<StatTable> tables;
+        string help;
+        if (panel == StatPanels.Matrix)
+        {
+            string[] headers = ["Kode", "Babak 1", "Babak 2", "Total"];
+            tables = [new(panel, [.. headers], [.. names.Select(n => Blank(n, headers.Length))])];
+            help = "Isi angka per kode. Judul kolom boleh diganti atau ditambah. Kolom pertama tetap Kode.";
+        }
+        else if (panel == StatPanels.Summary)
+        {
+            tables = StatPanels.FromSummary([], []);
+            tables[0].Rows.AddRange(names.Select(n => Blank(n, tables[0].Headers.Count)));
+            tables[1].Rows.AddRange(_players.Select(p => Blank($"{p.Number} {p.Name}", tables[1].Headers.Count)));
+            help = "Isi angka per kode dan per pemain. Baris yang tidak dipakai boleh dihapus.";
+        }
+        else
+        {
+            tables = [StatPanels.FromEvents([])];
+            help = "Satu baris per titik. X: 0 (gawang sendiri) sampai 1 (gawang lawan). " +
+                   "Y: 0 (atas) sampai 1 (bawah). X akhir dan Y akhir hanya untuk umpan atau tembakan.";
+        }
+        StatSheet.Save(tables, path, help);
+    }
+
+    private void SaveAs(string name, Action<string> write) => Save(Files, write, name);
 
     private ReportData Report(string pitchImage)
     {
@@ -172,9 +351,9 @@ public partial class StatsWindow : Window
         Save("CSV|*.csv", path => File.WriteAllText(path,
             CsvExport.Build(_events, _periods, _videos, _players), new UTF8Encoding(true)));
 
-    private void Save(string filter, Action<string> write)
+    private void Save(string filter, Action<string> write, string name = "")
     {
-        var dialog = new SaveFileDialog { Filter = filter };
+        var dialog = new SaveFileDialog { Filter = filter, FileName = name };
         if (dialog.ShowDialog(this) != true) return;
         try
         {

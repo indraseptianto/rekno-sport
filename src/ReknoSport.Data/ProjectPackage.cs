@@ -24,7 +24,8 @@ public static class ProjectPackage
     private sealed record Manifest(
         string Format, int Version, Match Match, string Template, List<Team> Teams, List<Player> Players,
         List<PackedVideo> Videos, List<Period> Periods, List<LineupEntry> Lineup, List<MatchEvent> Events,
-        List<Playlist> Playlists, Dictionary<Guid, VideoEdit> Edits, Dictionary<Guid, string> Logos);
+        List<Playlist> Playlists, Dictionary<Guid, VideoEdit> Edits, Dictionary<Guid, string> Logos,
+        Dictionary<string, List<StatTable>>? Stats = null);
 
     /// <summary>Menulis paket; mengembalikan daftar hal yang tidak ikut.</summary>
     public static IReadOnlyList<string> Export(
@@ -76,7 +77,8 @@ public static class ProjectPackage
         var manifest = new Manifest(
             Format, Version, match, CodeTemplate.Serialize(library.LoadTemplate(matchId)), teams,
             [.. teams.SelectMany(t => library.Players(t.Id))], videos, library.Periods(matchId),
-            library.Lineup(matchId), library.LoadEvents(matchId), library.Playlists(matchId), edits, logos);
+            library.Lineup(matchId), library.LoadEvents(matchId), library.Playlists(matchId), edits, logos,
+            library.LoadStats(matchId));
 
         // Ditulis ke file sementara agar paket lama tidak rusak bila gagal di tengah.
         var temporary = path + ".tmp";
@@ -258,6 +260,8 @@ public static class ProjectPackage
                     Json = JsonSerializer.Serialize(edit with { Voiceovers = voices })
                 });
             }
+
+            rows.AddRange((manifest.Stats ?? []).Select(s => StatRecord.For(matchId, s.Key, s.Value)));
 
             token.ThrowIfCancellationRequested();
             library.AddAll(rows);
