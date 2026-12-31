@@ -80,10 +80,10 @@ internal static class SmokeTest
             panels.SaveTemplate(panel, Path.Combine(folder, $"template-{panel}.xlsx"));
             foreach (var type in new[] { "xlsx", "json" })
             {
-                var file = Path.Combine(folder, $"statistik-{panel}.{type}");
-                panels.ExportPanel(panel, file);
+                var statFile = Path.Combine(folder, $"statistik-{panel}.{type}");
+                panels.ExportPanel(panel, statFile);
                 if (panel != StatPanels.Map || shown.Any(e => e.Location is not null))
-                    panels.ImportPanel(panel, file);
+                    panels.ImportPanel(panel, statFile);
             }
         }
         Capture(panels, folder, "statistik-impor");

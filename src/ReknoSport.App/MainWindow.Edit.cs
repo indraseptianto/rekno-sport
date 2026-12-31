@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using ReknoSport.Data;
 using ReknoSport.Domain;
 using ReknoSport.Export;
 using ReknoSport.Interop;
