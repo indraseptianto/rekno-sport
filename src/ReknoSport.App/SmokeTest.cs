@@ -73,6 +73,22 @@ internal static class SmokeTest
             window.Tabs.SelectedIndex = tab;
             Capture(window, folder, name);
         }
+        // Tiap panel: ekspor, template, dan impor kembali lewat Excel dan JSON.
+        var panels = new StatsWindow(library, match, shown);
+        foreach (var panel in new[] { StatPanels.Matrix, StatPanels.Summary, StatPanels.Map })
+        {
+            panels.SaveTemplate(panel, Path.Combine(folder, $"template-{panel}.xlsx"));
+            foreach (var type in new[] { "xlsx", "json" })
+            {
+                var statFile = Path.Combine(folder, $"statistik-{panel}.{type}");
+                panels.ExportPanel(panel, statFile);
+                if (panel != StatPanels.Map || shown.Any(e => e.Location is not null))
+                    panels.ImportPanel(panel, statFile);
+            }
+        }
+        Capture(panels, folder, "statistik-impor");
+        foreach (var panel in library.LoadStats(match.Id).Keys) library.DeleteStats(match.Id, panel);
+
         var pdf = Path.Combine(folder, "laporan.pdf");
         new StatsWindow(library, match, shown).SavePdf(pdf);
         if (new FileInfo(pdf).Length < 1_000) throw new InvalidOperationException("PDF kosong.");
@@ -206,6 +222,14 @@ internal static class SmokeTest
         });
 
         CheckReel(folder, library, match, video, events);
+
+        // Simpan proyek menghasilkan file yang bisa dibuka lagi.
+        var saving = new MainWindow(library, match);
+        Capture(saving, folder, "simpan", () =>
+        {
+            var file = saving.SaveProject(Path.Combine(folder, "proyek-simpan"));
+            if (new FileInfo(file).Length < 500) throw new InvalidOperationException("File proyek kosong.");
+        });
 
         // Timeline dengan strip gambar, klip terpilih, dan zoom.
         var editing = new MainWindow(library, match);

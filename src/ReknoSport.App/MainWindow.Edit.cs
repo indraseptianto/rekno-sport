@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using ReknoSport.Data;
 using ReknoSport.Domain;
 using ReknoSport.Export;
 using ReknoSport.Interop;
@@ -40,11 +41,13 @@ public partial class MainWindow
         Timeline.RestorePieceRequested += RestorePiece;
         Timeline.VideoClicked += ms =>
         {
+            ClearClipSelection();
             SelectPiece(ms);
             SideTabs.SelectedItem = EditTab;
         };
         Timeline.FreezeClicked += at =>
         {
+            ClearClipSelection();
             SelectFreeze(at);
             SideTabs.SelectedItem = EditTab;
         };
@@ -66,6 +69,132 @@ public partial class MainWindow
             StopVoice();
         };
         BuildEditPanel();
+    }
+
+    // ---- Toolbar timeline ----
+
+    /// <summary>Memilih bagian video membatalkan pilihan klip, agar Hapus tidak salah sasaran.</summary>
+    private void ClearClipSelection()
+    {
+        EventList.SelectedItem = null;
+        Timeline.Select(null);
+    }
+
+    /// <summary>Klip terpilih yang sedang dilewati garis; null berarti perintah berlaku ke video.</summary>
+    private MatchEvent? ClipUnderPlayhead()
+    {
+        if (EventList.SelectedItem is not EventItem item) return null;
+        var now = NowMs;
+        return _session.Events.FirstOrDefault(e =>
+            e.Id == item.Id && e.VideoId == _video?.Id && now > e.StartMs && now < e.EndMs);
+    }
+
+    private void OnToolUndo(object sender, RoutedEventArgs e) => UndoRedo(false);
+    private void OnToolRedo(object sender, RoutedEventArgs e) => UndoRedo(true);
+    private void OnToolSplit(object sender, RoutedEventArgs e) => SplitHere();
+    private void OnToolTrimLeft(object sender, RoutedEventArgs e) => Trim(left: true);
+    private void OnToolTrimRight(object sender, RoutedEventArgs e) => Trim(left: false);
+    private void OnToolFreeze(object sender, RoutedEventArgs e) => FreezeAt(NowMs, _freezeSeconds * 1000L);
+    private void OnToolEdit(object sender, RoutedEventArgs e) => SideTabs.SelectedItem = EditTab;
+
+    private void OnToolDelete(object sender, RoutedEventArgs e)
+    {
+        if (EventList.SelectedItem is EventItem item) DeleteClips([item.Id]);
+        else if (_selectedFreeze is { } at)
+        {
+            _selectedFreeze = null;
+            SaveEdit(_edit.RemoveFreeze(at), "Frame beku dihapus.");
+        }
+        else if (_piece is { } piece) RemovePiece(piece.StartMs);
+        else StatusText.Text = "Pilih dulu klip, bagian di strip video, atau frame beku.";
+    }
+
+    private void SplitHere()
+    {
+        if (ClipUnderPlayhead() is not { } clip)
+        {
+            SplitAt(NowMs);
+            return;
+        }
+        if (!_session.Split(clip.Id, NowMs))
+        {
+            StatusText.Text = "Terlalu dekat ujung klip.";
+            return;
+        }
+        Persist();
+        StatusText.Text = $"Klip {clip.Code} dipotong jadi dua.";
+    }
+
+    private void Trim(bool left)
+    {
+        var now = NowMs;
+        var side = left ? "kiri" : "kanan";
+        if (ClipUnderPlayhead() is { } clip)
+        {
+            _session.AdjustTimes(clip.Id, left ? now - clip.StartMs : 0, left ? 0 : now - clip.EndMs);
+            Persist();
+            StatusText.Text = $"Bagian {side} klip {clip.Code} dibuang.";
+            return;
+        }
+        if (_video is null) return;
+        var split = _edit.Split(now, DurationMs);
+        var at = left ? now - 1 : now;
+        var piece = split.Pieces(DurationMs).LastOrDefault(p => at >= p.StartMs);
+        // Garis harus berada tepat di batas potongan yang akan dibuang.
+        if (piece is null || (left ? piece.EndMs != now : piece.StartMs != now))
+        {
+            StatusText.Text = "Geser garis ke tengah video dulu.";
+            return;
+        }
+        var next = split.Remove(new Span(piece.StartMs, piece.EndMs), DurationMs);
+        if (ReferenceEquals(next, split))
+        {
+            StatusText.Text = "Tidak bisa: tidak ada video yang tersisa.";
+            return;
+        }
+        (_piece, _selectedFreeze) = (null, null);
+        SaveEdit(next, $"Video di {side} garis dibuang dari hasil. Ctrl+Z untuk mengembalikan.");
+    }
+
+    // ---- Simpan proyek ----
+
+    private void OnSave(object sender, RoutedEventArgs e) => SaveProject();
+
+    /// <summary>Catatan yang sedang diketik ikut disimpan.</summary>
+    private void CommitNote()
+    {
+        if (NoteBox.IsKeyboardFocused && EventList.SelectedItem is EventItem item)
+        {
+            _session.SetNote(item.Id, NoteBox.Text);
+            SaveEvents();
+        }
+    }
+
+    /// <summary>
+    /// Data sudah tersimpan otomatis di database; Simpan juga menulis satu file proyek (tanpa video)
+    /// yang bisa disalin atau dibuka lagi lewat Impor proyek.
+    /// </summary>
+    internal string SaveProject(string? folder = null)
+    {
+        CommitNote();
+        Persist();
+        folder ??= Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Rekno Sport", "Proyek");
+        var name = string.Concat($"{OurName.Text} vs {OpponentName.Text} {_match.Date:yyyy-MM-dd}"
+            .Split(Path.GetInvalidFileNameChars()));
+        var path = Path.Combine(folder, $"{name} {_match.Id.ToString("N")[..4]}.zip");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            ProjectPackage.Export(_library, _match.Id, path, includeVideo: false, null, CancellationToken.None);
+            StatusText.Text = $"Tersimpan pukul {DateTime.Now:HH.mm}: {path}";
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            Ui.Error(this, $"File proyek gagal ditulis: {ex.Message}\nData tetap tersimpan di aplikasi.");
+        }
+        return path;
     }
 
     // ---- Salin, tempel, catatan ----

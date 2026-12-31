@@ -2,15 +2,15 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.11.0, versi uji (belum untuk dipakai produksi).
+**Status:** 0.12.0, versi uji (belum untuk dipakai produksi).
 
 ## Fitur
 
 - **Tagging:** tombol kode dan hotkey, seret kode ke timeline, pemain, label, catatan, lokasi di lapangan.
-- **Timeline:** geser dan potong klip, hapus, salin-tempel, catatan (klik kanan).
+- **Timeline:** toolbar potong, hapus kiri/kanan, hapus, bekukan; geser dan potong klip, hapus, salin-tempel, catatan (klik kanan).
 - **Edit video:** potong dan buang bagian, frame beku 2-30 detik, slow motion, zoom dengan keyframe, rekam voiceover. File asli tidak diubah.
 - **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
-- **Analisis:** filter, matrix, peta lapangan, laporan PDF dan XLSX.
+- **Analisis:** filter, matrix, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
 - **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`, impor/ekspor Excel, JSON, XML, CSV.
 
 ## Mencoba tanpa build
@@ -79,7 +79,8 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Backspace` | Hapus tag terakhir |
 | `Delete` | Hapus klip yang dipilih di timeline |
 | `Ctrl+C` / `Ctrl+V` | Salin klip, tempel di posisi video |
-| `Ctrl+B` | Potong video di posisi sekarang |
+| `Ctrl+B` | Potong di garis: klip terpilih, atau video |
+| `Ctrl+S` | Simpan proyek ke `Dokumen\\Rekno Sport\\Proyek` (tanpa video) |
 | `Ctrl+F` | Bekukan frame di posisi sekarang |
 
 | `Ctrl+Z` / `Ctrl+Y` | Urungkan / ulangi tag dan editan video |

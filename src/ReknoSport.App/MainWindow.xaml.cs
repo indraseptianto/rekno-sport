@@ -77,6 +77,12 @@ public partial class MainWindow : Window
             SelectEvent(id);
             SideTabs.SelectedIndex = 1;
         };
+        Timeline.Selected += _ =>
+        {
+            (_piece, _selectedFreeze) = (null, null);
+            Timeline.SelectVideo(null, null);
+        };
+        Closing += (_, _) => CommitNote();
         WireEditing();
         Timeline.SeekRequested += SeekTo;
         Timeline.DragStarted += PauseVideo;
@@ -1056,6 +1062,13 @@ public partial class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        // Berlaku juga saat sedang mengetik.
+        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) SaveProject();
+            return;
+        }
         if (Keyboard.FocusedElement is TextBox box)
         {
             // Saat mengetik, hotkey nonaktif.
@@ -1077,7 +1090,7 @@ public partial class MainWindow : Window
 
         if (ctrl && e.Key == Key.C) CopySelected();
         else if (ctrl && e.Key == Key.V) { if (!e.IsRepeat) Paste(NowMs); }
-        else if (ctrl && e.Key == Key.B) { if (!e.IsRepeat) SplitAt(NowMs); }
+        else if (ctrl && e.Key == Key.B) { if (!e.IsRepeat) SplitHere(); }
         else if (ctrl && e.Key == Key.F) { if (!e.IsRepeat) FreezeAt(NowMs, _freezeSeconds * 1000L); }
         else if (ctrl && e.Key == Key.Z) UndoRedo(false);
         else if (ctrl && e.Key == Key.Y) UndoRedo(true);

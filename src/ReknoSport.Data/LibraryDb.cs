@@ -25,6 +25,7 @@ internal sealed class LibraryDb(string path) : DbContext
     public DbSet<PlaylistRecord> Playlists => Set<PlaylistRecord>();
 
     public DbSet<VideoEditRecord> VideoEdits => Set<VideoEditRecord>();
+    public DbSet<StatRecord> Stats => Set<StatRecord>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.UseSqlite($"Data Source={path};Pooling=False");
@@ -47,6 +48,7 @@ internal sealed class LibraryDb(string path) : DbContext
         model.Entity<PlaylistRecord>().Property(x => x.Id).ValueGeneratedNever();
         model.Entity<VideoEditRecord>().HasKey(x => x.VideoId);
         model.Entity<VideoEditRecord>().Property(x => x.VideoId).ValueGeneratedNever();
+        model.Entity<StatRecord>().Property(x => x.Id).ValueGeneratedNever();
     }
 }
 
@@ -60,6 +62,21 @@ internal sealed class VideoEditRecord
 {
     public Guid VideoId { get; set; }
     public string Json { get; set; } = "";
+}
+
+/// <summary>Statistik impor satu panel; Id = pertandingan dan nama panel.</summary>
+internal sealed class StatRecord
+{
+    public string Id { get; set; } = "";
+    public Guid MatchId { get; set; }
+    public string Panel { get; set; } = "";
+    public string Json { get; set; } = "";
+
+    public static StatRecord For(Guid matchId, string panel, List<StatTable> tables) => new()
+    {
+        Id = $"{matchId:N}:{panel}", MatchId = matchId, Panel = panel,
+        Json = System.Text.Json.JsonSerializer.Serialize(tables)
+    };
 }
 
 internal sealed class PlaylistRecord

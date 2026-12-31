@@ -12,6 +12,7 @@
     <TabControl x:Name="Tabs">
       <TabItem Header="Matrix">
         <DockPanel Margin="6">
+          <WrapPanel x:Name="MatrixBar" DockPanel.Dock="Top" Margin="0,0,0,6"/>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
             <TextBlock Text="Kolom: " VerticalAlignment="Center"/>
             <ComboBox x:Name="ColumnsBox" Width="120" SelectionChanged="OnColumnsChanged"/>
@@ -24,6 +25,7 @@
       </TabItem>
       <TabItem Header="Ringkasan">
         <DockPanel Margin="6">
+          <WrapPanel x:Name="SummaryBar" DockPanel.Dock="Top" Margin="0,0,0,6"/>
           <TextBlock x:Name="PossessionText" DockPanel.Dock="Top" Margin="0,0,0,6"/>
           <Grid>
             <Grid.RowDefinitions>
@@ -37,6 +39,7 @@
       </TabItem>
       <TabItem Header="Peta lapangan">
         <DockPanel Margin="6">
+          <WrapPanel x:Name="MapBar" DockPanel.Dock="Top" Margin="0,0,0,6"/>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
             <ComboBox x:Name="MapModeBox" Width="100" SelectionChanged="OnMapChanged"/>
             <ComboBox x:Name="MapCodeBox" Width="220" Margin="6,0,0,0" SelectionChanged="OnMapChanged"/>

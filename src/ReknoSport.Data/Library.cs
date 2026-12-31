@@ -45,6 +45,9 @@ public sealed class Library
         db.Database.ExecuteSqlRaw(
             "CREATE TABLE IF NOT EXISTS \"VideoEdits\" (\"VideoId\" TEXT NOT NULL CONSTRAINT \"PK_VideoEdits\" " +
             "PRIMARY KEY, \"Json\" TEXT NOT NULL);");
+        db.Database.ExecuteSqlRaw(
+            "CREATE TABLE IF NOT EXISTS \"Stats\" (\"Id\" TEXT NOT NULL CONSTRAINT \"PK_Stats\" PRIMARY KEY, " +
+            "\"MatchId\" TEXT NOT NULL, \"Panel\" TEXT NOT NULL, \"Json\" TEXT NOT NULL);");
     }
 
     private LibraryDb Open() => new(_path);
@@ -231,6 +234,34 @@ public sealed class Library
 
     public void SaveVideoEdit(Guid videoId, VideoEdit edit) => Upsert(
         new VideoEditRecord { VideoId = videoId, Json = JsonSerializer.Serialize(edit) }, videoId);
+
+    // ---- Statistik impor ----
+
+    /// <summary>Semua statistik impor milik pertandingan, per panel.</summary>
+    public Dictionary<string, List<StatTable>> LoadStats(Guid matchId)
+    {
+        using var db = Open();
+        return db.Stats.AsNoTracking().Where(s => s.MatchId == matchId).AsEnumerable()
+            .ToDictionary(s => s.Panel, s => JsonSerializer.Deserialize<List<StatTable>>(s.Json)!);
+    }
+
+    public void SaveStats(Guid matchId, string panel, List<StatTable> tables)
+    {
+        var record = StatRecord.For(matchId, panel, tables);
+        using var db = Open();
+        var existing = db.Stats.Find(record.Id);
+        if (existing is null) db.Stats.Add(record);
+        else existing.Json = record.Json;
+        db.SaveChanges();
+    }
+
+    public void DeleteStats(Guid matchId, string panel)
+    {
+        using var db = Open();
+        var id = StatRecord.For(matchId, panel, []).Id;
+        db.Stats.RemoveRange(db.Stats.Where(s => s.Id == id));
+        db.SaveChanges();
+    }
 
     // ---- Playlist ----
 
