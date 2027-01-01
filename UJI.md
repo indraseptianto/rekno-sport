@@ -123,7 +123,7 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 
 1. Tab **Kode**: klik satu atau dua nomor pemain, lalu tekan kode. Tag tertaut ke pemain itu dan pilihan kosong lagi.
 2. Tab **Klip pemain**: pilih pemain, **Laporan PDF**. Buka PDF-nya dan periksa ringkasan, peta, dan daftar klip.
-3. Pembaruan: pasang 0.14.0 manual. Mulai rilis berikutnya, muncul bilah **Perbarui sekarang** di layar awal.
+3. Pembaruan: pasang 0.15.0 manual. Mulai rilis berikutnya, muncul bilah **Perbarui sekarang** di layar awal.
 
 ## O. Salinan ringan, peta gawang, bandingkan
 

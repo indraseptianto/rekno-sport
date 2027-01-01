@@ -19,7 +19,7 @@ Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi 
 - **Bandingkan:** tombol **Bandingkan** di layar awal menampilkan jumlah dan persen berhasil tiap kode per pertandingan, rata-rata, grafik tren, dan pola lawan (bisa disaring per tim lawan); ekspor ke Excel/JSON.
 - **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`.
 
-**Baru di 0.15.0:** salinan ringan untuk rekaman besar, peta gawang, perbandingan antar pertandingan. **Di 0.14.0:** pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis (dari 0.13.0 ke bawah masih harus dipasang manual sekali).
+**Baru di 0.15.0:** salinan ringan untuk rekaman besar, peta gawang, perbandingan antar pertandingan, pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis. Dari 0.13.0 ke bawah, 0.15.0 masih harus dipasang manual sekali.
 
 ## Impor dan ekspor event
 
