@@ -13,7 +13,11 @@ namespace ReknoSport.App;
 /// <summary>Tren tim sendiri dan pola lawan dari beberapa pertandingan.</summary>
 public partial class CompareWindow : Window
 {
-    private sealed record Choice(Guid? Id, string Name);
+    private sealed record Choice(Guid? Id, string Name)
+    {
+        // Gaya ComboBox aplikasi menampilkan ToString, bukan DisplayMemberPath.
+        public override string ToString() => Name;
+    }
 
     private readonly Library _library;
     private readonly List<Match> _matches;

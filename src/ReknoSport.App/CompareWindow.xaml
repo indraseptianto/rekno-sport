@@ -9,9 +9,9 @@
     <DockPanel DockPanel.Dock="Left" Width="280" Margin="0,0,12,0">
       <StackPanel DockPanel.Dock="Top">
         <TextBlock Text="Tim kita" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
-        <ComboBox x:Name="TeamBox" DisplayMemberPath="Name" SelectionChanged="OnTeamChanged"/>
+        <ComboBox x:Name="TeamBox" SelectionChanged="OnTeamChanged"/>
         <TextBlock Text="Lawan" Style="{StaticResource MutedText}" Margin="0,10,0,4"/>
-        <ComboBox x:Name="OpponentBox" DisplayMemberPath="Name" SelectionChanged="OnOpponentChanged"/>
+        <ComboBox x:Name="OpponentBox" SelectionChanged="OnOpponentChanged"/>
         <TextBlock Text="Pertandingan" Style="{StaticResource MutedText}" Margin="0,10,0,4"/>
       </StackPanel>
       <ScrollViewer VerticalScrollBarVisibility="Auto">

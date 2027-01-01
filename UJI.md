@@ -127,6 +127,6 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 
 ## O. Salinan ringan, peta gawang, bandingkan
 
-1. Buka rekaman pertandingan penuh, klik **Buat salinan ringan** di samping tombol Kickoff. Tunggu sampai 100%, lalu geser-geser timeline dan bandingkan dengan **Pakai file asli**. Catat lama pembuatannya.
+1. Buka rekaman pertandingan penuh, klik **Buat salinan ringan** di bawah video, sebelah kanan. Tunggu sampai 100%, lalu geser-geser timeline dan bandingkan dengan **Pakai file asli**. Catat lama pembuatannya.
 2. Pilih sebuah tembakan, tab **Detail**, klik arahnya di gawang (klik di luar bingkai bila melenceng). Buka **Statistik**, tab **Peta gawang**.
 3. Setelah ada minimal dua pertandingan bertag, layar awal, **Bandingkan**. Pilih baris untuk grafiknya, ganti ke **Lawan**, saring satu tim lawan, lalu **Ekspor**.

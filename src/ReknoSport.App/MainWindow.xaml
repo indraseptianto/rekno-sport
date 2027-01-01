@@ -296,7 +296,6 @@
                     SelectionChanged="OnSpeedChanged"/>
           <Button Content="Kickoff 1" Click="OnKickoff" Tag="1" Margin="0,0,4,0"/>
           <Button Content="Kickoff 2" Click="OnKickoff" Tag="2" Margin="0,0,8,0"/>
-          <Button x:Name="ProxyButton" Click="OnProxy" Focusable="False"/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -304,6 +303,7 @@
     <DockPanel DockPanel.Dock="Bottom" Margin="10,4">
       <ComboBox x:Name="VideoBox" DockPanel.Dock="Left" Width="260" Focusable="False"
                 SelectionChanged="OnVideoSelected"/>
+      <Button x:Name="ProxyButton" DockPanel.Dock="Right" Click="OnProxy" Focusable="False"/>
       <TextBlock x:Name="StatusText" Style="{StaticResource MutedText}" Margin="12,0" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
 
