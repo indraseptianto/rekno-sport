@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using Microsoft.Win32;
 using ReknoSport.Data;
 using ReknoSport.Domain;
@@ -59,6 +60,20 @@ public partial class StatsWindow : Window
         MapModeBox.ItemsSource = Enum.GetValues<PitchMapMode>();
         MapModeBox.SelectedIndex = 0;
         ListMapCodes();
+        ShowGoals();
+    }
+
+    private void ShowGoals()
+    {
+        var colors = _codes.ToDictionary(c => c.Name, c => (Brush)new BrushConverter().ConvertFromString(c.Color)!);
+        foreach (var (view, title, name, opponent) in new[]
+                 { (OurGoal, OurGoalTitle, _our, false), (TheirGoal, TheirGoalTitle, _opponent, true) })
+        {
+            var shots = _events.Where(e => e.GoalPoint is not null && TeamTables.IsOpponent(e.Team) == opponent).ToList();
+            var target = shots.Count(e => GoalMouth.OnTarget(e.GoalPoint!));
+            title.Text = $"{name}: {target} tepat sasaran, {shots.Count - target} melenceng";
+            view.Show([.. shots.Select(e => (e.GoalPoint!, colors.GetValueOrDefault(e.Code, Brushes.Gold)))], zones: true);
+        }
     }
 
     private bool Showing(string panel) => _showImported.Contains(panel) && _imported.ContainsKey(panel);

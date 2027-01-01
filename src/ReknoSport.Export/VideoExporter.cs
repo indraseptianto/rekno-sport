@@ -79,6 +79,45 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
                 string.Join('\n', log.TrimEnd().Split('\n').TakeLast(3)));
     }
 
+    public const int ProxyHeight = 540;
+
+    /// <summary>
+    /// Salinan ringan untuk diputar: tinggi paling banyak 540 dan keyframe rapat agar lancar di-scrub.
+    /// Waktunya sama dengan file asli; ekspor tetap memakai file asli.
+    /// </summary>
+    public async Task ProxyAsync(string video, string output, IProgress<int>? progress, CancellationToken token)
+    {
+        var encoder = Encoder ??= await FindEncoderAsync(token);
+        var duration = progress is null ? TimeSpan.Zero : await DurationAsync(video, token);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
+        // Ditulis ke file sementara, sehingga salinan yang setengah jadi tidak pernah dipakai.
+        var part = Path.GetFullPath(output) + ".part.mp4";
+        try
+        {
+            var (code, log) = await RunAsync(
+            [
+                "-hide_banner", "-y", "-i", Path.GetFullPath(video), "-map", "0:v:0", "-map", "0:a:0?",
+                "-vf", $"scale=iw*sar:ih,scale=-2:'min({ProxyHeight},trunc(ih/2)*2)',setsar=1,format=yuv420p",
+                "-c:v", encoder, "-b:v", "2M", "-g", "15",
+                "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", part
+            ], null, token, progress is null || duration <= TimeSpan.Zero ? null : line =>
+            {
+                var found = System.Text.RegularExpressions.Regex.Match(line, @"time=(\d+:\d\d:\d\d\.\d+)");
+                if (found.Success)
+                    progress.Report((int)Math.Clamp(100 * TimeSpan.Parse(found.Groups[1].Value,
+                        CultureInfo.InvariantCulture) / duration, 0, 99));
+            });
+            if (code != 0)
+                throw new InvalidOperationException("Salinan ringan gagal dibuat: " +
+                    string.Join('\n', log.TrimEnd().Split('\n').TakeLast(3)));
+            File.Move(part, Path.GetFullPath(output), overwrite: true);
+        }
+        finally
+        {
+            File.Delete(part);
+        }
+    }
+
     /// <summary>Gambar kecil untuk strip timeline.</summary>
     public async Task ThumbnailAsync(string video, long ms, string png, int height, CancellationToken token)
     {
@@ -548,7 +587,7 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
     }
 
     private async Task<(int Code, string Log)> RunAsync(
-        IReadOnlyList<string> arguments, string? work, CancellationToken token)
+        IReadOnlyList<string> arguments, string? work, CancellationToken token, Action<string>? onLine = null)
     {
         var info = new ProcessStartInfo(ffmpeg)
         {
@@ -560,7 +599,9 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
 
         using var process = Process.Start(info) ?? throw new InvalidOperationException("FFmpeg tidak bisa dijalankan.");
-        var log = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        var log = onLine is null
+            ? process.StandardError.ReadToEndAsync(CancellationToken.None)
+            : ReadLinesAsync(process.StandardError, onLine);
         // Dibunuh langsung saat dibatalkan, juga ketika aplikasi sedang ditutup.
         using var kill = token.Register(() =>
         {
@@ -578,5 +619,17 @@ public sealed class VideoExporter(string ffmpeg, string fontFile)
         }
         token.ThrowIfCancellationRequested();
         return (process.ExitCode, await log);
+    }
+
+    // Baris kemajuan FFmpeg diakhiri \r; ReadLine menganggapnya ganti baris juga.
+    private static async Task<string> ReadLinesAsync(StreamReader reader, Action<string> onLine)
+    {
+        var log = new System.Text.StringBuilder();
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            log.Append(line).Append('\n');
+            onLine(line);
+        }
+        return log.ToString();
     }
 }

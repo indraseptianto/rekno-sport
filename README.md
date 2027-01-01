@@ -2,20 +2,24 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.13.0, versi uji (belum untuk dipakai produksi).
+**Status:** 0.15.0, versi uji (belum untuk dipakai produksi).
 
 ## Fitur
 
 - **Tagging:** tombol kode dan hotkey, seret kode ke timeline, label, catatan, lokasi di lapangan.
-- **Pemain:** lineup dua tim (tambah satu per satu atau impor Excel/JSON), tautkan pemain ke klip lewat bilah di bawah timeline (klik atau seret), tab **Klip pemain** untuk memutar dan mengekspor klip tiap pemain.
+- **Pemain:** lineup dua tim (tambah satu per satu atau impor Excel/JSON), tautkan pemain ke klip lewat bilah di bawah timeline (klik atau seret), tab **Klip pemain** untuk memutar dan mengekspor klip tiap pemain. Pilih nomor pemain di tab **Kode** lalu tekan kode: tag langsung tertaut. **Laporan PDF** per pemain.
+- **Pembaruan otomatis:** saat dibuka, aplikasi memeriksa rilis baru dan menawarkan **Perbarui sekarang** (butuh internet; data tidak berubah).
 - **Timeline:** potong video, hapus potongan (hilang dari timeline, bisa dikembalikan), hapus kiri/kanan, bekukan; geser, potong, hapus, dan salin-tempel klip.
 - **Catatan:** catatan per klip dan per momen video, terkumpul di tab **Catatan**.
 - **Edit video:** frame beku 2-30 detik, slow motion, zoom dengan keyframe, rekam voiceover. File asli tidak diubah.
 - **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
 - **Analisis dua tim:** filter, matrix, ringkasan, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
+- **Salinan ringan:** tombol **Buat salinan ringan** membuat video 540p agar rekaman panjang lancar di-scrub. Hanya untuk diputar di layar tagging; ekspor dan gambar tetap memakai file asli.
+- **Peta gawang:** di tab **Detail**, klik arah tembakan pada gambar gawang (di luar bingkai berarti melenceng). Tab **Peta gawang** di Statistik menampilkannya per tim dengan jumlah per zona.
+- **Bandingkan:** tombol **Bandingkan** di layar awal menampilkan jumlah dan persen berhasil tiap kode per pertandingan, rata-rata, grafik tren, dan pola lawan (bisa disaring per tim lawan); ekspor ke Excel/JSON.
 - **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`.
 
-**Baru di 0.13.0:** potongan video yang dihapus hilang dari timeline, daftar impor/ekspor event, catatan momen, statistik dua tim, impor/ekspor lineup, klip per pemain.
+**Baru di 0.15.0:** salinan ringan untuk rekaman besar, peta gawang, perbandingan antar pertandingan. **Di 0.14.0:** pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis (dari 0.13.0 ke bawah masih harus dipasang manual sekali).
 
 ## Impor dan ekspor event
 
@@ -145,7 +149,7 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Kalibrasi berlaku untuk satu frame; saat video berjalan, kalibrasi digeser mengikuti gerak kamera yang dibaca dari gambar, sehingga bisa melenceng pada pan panjang atau zoom cepat. Jarak dan kecepatan adalah perkiraan, belum diuji terhadap data acuan.
 - "Di belakang pemain" hanya bekerja di lapangan hijau dan di sekitar pemain yang diberi efek; pemain berbaju hijau tidak terpisah. Saat cincin mengikuti pemain, efek ini berlaku di hasil ekspor, belum di pemutaran dalam aplikasi.
 - Gambar dirender WPF (bukan SkiaSharp). Keyframe manual untuk gambar belum ada.
-- Installer belum ditandatangani dan belum ada pembaruan otomatis.
+- Installer belum ditandatangani.
 - Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
 - Belum ada: proxy video, bahasa Inggris, musik latar, perbandingan antar pertandingan, tombol tertaut.
 - Voiceover dengan mikrofon asli, pratinjau zoom saat video berjalan, klik dan seret di timeline, dan `Ctrl+S` belum diuji manual.
@@ -155,11 +159,5 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 
 Urutan menurut manfaat untuk analis; belum dikerjakan.
 
-1. **Pilih pemain saat tagging:** klik pemain lalu kode, tag langsung tertaut.
-2. **Pembaruan otomatis:** aplikasi menawarkan versi baru tanpa unduh installer manual.
-3. **Laporan per pemain (PDF):** statistik, peta lokasi, dan daftar klip satu pemain.
-4. **Video proxy:** salinan ringan agar rekaman besar lancar diputar dan di-scrub.
-5. **Peta gawang:** arah dan hasil tembakan pada gambar gawang.
-6. **Perbandingan antar pertandingan:** tren tim sendiri dan pola lawan.
-7. **Multi-kamera:** dua video disinkronkan, pindah sudut di momen yang sama.
-8. **Live tagging (v2.0 di [prd.md](prd.md)).**
+1. **Multi-kamera:** dua video disinkronkan, pindah sudut di momen yang sama.
+2. **Live tagging (v2.0 di [prd.md](prd.md)).**

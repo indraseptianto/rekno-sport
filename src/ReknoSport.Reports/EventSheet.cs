@@ -13,7 +13,7 @@ public static class EventSheet
     private static readonly string[] Titles =
     [
         "Menit", "Kode", "Tim", "Mulai (detik)", "Selesai (detik)", "Label", "Favorit", "Nilai",
-        "Catatan", "Pemain", "X", "Y", "X akhir", "Y akhir", "Video"
+        "Catatan", "Pemain", "X", "Y", "X akhir", "Y akhir", "Video", "Gawang X", "Gawang Y"
     ];
 
     public static void Save(
@@ -45,6 +45,7 @@ public static class EventSheet
             if (e.Location is { } a) { sheet.Cell(row, 11).Value = a.X; sheet.Cell(row, 12).Value = a.Y; }
             if (e.EndLocation is { } b) { sheet.Cell(row, 13).Value = b.X; sheet.Cell(row, 14).Value = b.Y; }
             sheet.Cell(row, 15).Value = files.GetValueOrDefault(e.VideoId, "");
+            if (e.GoalPoint is { } g) { sheet.Cell(row, 16).Value = g.X; sheet.Cell(row, 17).Value = g.Y; }
             row++;
         }
         sheet.Columns().AdjustToContents(1, 200);
@@ -99,6 +100,8 @@ public static class EventSheet
                     .Where(byName.ContainsKey).Select(n => byName[n]).ToList(),
                 Location = Number("X") is { } x && Number("Y") is { } y ? new PitchPoint(x, y) : null,
                 EndLocation = Number("X akhir") is { } ex && Number("Y akhir") is { } ey ? new PitchPoint(ex, ey) : null,
+                GoalPoint = Number("Gawang X") is { } gx && Number("Gawang Y") is { } gy
+                    ? GoalMouth.Clamp(new PitchPoint(gx, gy)) : null,
                 VideoId = videos.FirstOrDefault(v => string.Equals(Path.GetFileName(v.Path), video,
                     StringComparison.OrdinalIgnoreCase))?.Id ?? current
             });

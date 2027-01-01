@@ -67,6 +67,58 @@ public static class PdfReport
         renderer.PdfDocument.Save(path);
     }
 
+    /// <summary>Laporan satu pemain: ringkasan, peta lokasi, dan daftar klipnya.</summary>
+    public static void SavePlayer(ReportData data, Player player, string teamName, string path)
+    {
+        if (OperatingSystem.IsWindows()) GlobalFontSettings.UseWindowsFontsUnderWindows = true;
+        var own = data.Events.Where(e => e.PlayerIds.Contains(player.Id))
+            .OrderBy(e => data.Periods.FirstOrDefault(p => p.VideoId == e.VideoId)?.Number ?? 0)
+            .ThenBy(e => e.StartMs).ToList();
+
+        var document = new Document();
+        document.Styles[StyleNames.Normal]!.Font.Name = "Arial";
+        document.Styles[StyleNames.Normal]!.Font.Size = 10;
+        var section = document.AddSection();
+        Heading(section, $"{player.Number} {player.Name}", 18);
+        section.AddParagraph(string.Join("  |  ",
+            new[] { teamName, player.Position }.Where(t => t.Length > 0)));
+        section.AddParagraph($"{data.Title}   {data.Subtitle}");
+        section.AddParagraph($"{own.Count} klip");
+
+        if (own.Count > 0)
+        {
+            Heading(section, "Ringkasan per kode", 12);
+            Table(section, "Kode", Statistics.ByCode(own));
+        }
+        if (File.Exists(data.PitchImage))
+        {
+            Heading(section, "Peta lokasi", 12);
+            var map = section.AddParagraph().AddImage(data.PitchImage);
+            map.LockAspectRatio = true;
+            map.Width = Unit.FromCentimeter(15);
+        }
+        if (own.Count > 0)
+        {
+            Heading(section, "Daftar klip", 12);
+            var table = section.AddTable();
+            table.Borders.Width = 0.5;
+            foreach (var width in new[] { 1.6, 1.8, 3.5, 3.5, 5.6 }) table.AddColumn(Unit.FromCentimeter(width));
+            var header = table.AddRow();
+            header.HeadingFormat = true;
+            header.Format.Font.Bold = true;
+            Fill(header, "Menit", "Video", "Kode", "Label", "Catatan");
+            foreach (var e in own)
+                Fill(table.AddRow(),
+                    MatchClock.Minute(data.Periods, e) is { } minute ? $"{minute}'" : "-",
+                    $"{e.StartMs / 60000:00}:{e.StartMs / 1000 % 60:00}", e.Code,
+                    string.Join(", ", e.Labels.Select(l => l.Text)), e.Note);
+        }
+
+        var renderer = new PdfDocumentRenderer { Document = document };
+        renderer.RenderDocument();
+        renderer.PdfDocument.Save(path);
+    }
+
     private static void Heading(Section section, string text, int size)
     {
         var paragraph = section.AddParagraph(text);

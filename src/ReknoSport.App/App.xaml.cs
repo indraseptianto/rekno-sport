@@ -33,6 +33,20 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--update", var releases])
+        {
+            try
+            {
+                // Di luar thread UI supaya menunggu hasilnya tidak macet.
+                Task.Run(() => Updates.ApplyFromFolderAsync(releases)).GetAwaiter().GetResult();
+                Environment.Exit(0);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(releases, "error.txt"), ex.ToString());
+                Environment.Exit(1);
+            }
+        }
         if (e.Args is ["--smoke", var folder])
         {
             Smoke = true;

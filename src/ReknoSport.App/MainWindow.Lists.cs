@@ -7,6 +7,7 @@ using Microsoft.Win32;
 using ReknoSport.Domain;
 using ReknoSport.Export;
 using ReknoSport.Interop;
+using ReknoSport.Reports;
 
 namespace ReknoSport.App;
 
@@ -75,6 +76,16 @@ public partial class MainWindow
         if (NoteList.Items.Count < 2) throw new InvalidOperationException("Tab Catatan kosong.");
         if (!SquadList.Items.OfType<SquadItem>().Any(i => i.Player.Id == _players[0].Id) || TimelinePlayers.Children.Count < 3)
             throw new InvalidOperationException("Daftar pemain kosong.");
+        _armed.Add(_players[1].Id);
+        _armed.Add(_players[6].Id);
+        BuildArmedPlayers();
+        var before = _session.Events.Count;
+        Press(_codes.First(c => c.Mode == CodeMode.Instant));
+        var created = _session.Events.First(e => e.Id == _session.LastCreatedId);
+        if (_session.Events.Count != before + 1 || created.PlayerIds.Count != 2 || _armed.Count != 0)
+            throw new InvalidOperationException("Pemain yang dipilih tidak tertaut ke tag.");
+        _armed.Add(_players[9].Id);
+        BuildArmedPlayers();
         BottomTabs.SelectedItem = NotesTab;
     }
 
@@ -173,7 +184,7 @@ public partial class MainWindow
                 string.Join(", ", e.Labels.Select(l => l.Text))))
             .ToList();
         PlayerClips.ItemsSource = clips;
-        PlayPlayerButton.IsEnabled = ExportPlayerButton.IsEnabled = clips.Count > 0;
+        PlayPlayerButton.IsEnabled = ExportPlayerButton.IsEnabled = PlayerPdfButton.IsEnabled = clips.Count > 0;
         PlayerHint.Text = _players.Count == 0 ? "Belum ada pemain. Tambahkan lewat tombol Lineup."
             : clips.Count == 0 ? "Belum ada klip. Pilih klip di timeline lalu klik nama pemain di bawahnya." : "";
     }
@@ -201,6 +212,58 @@ public partial class MainWindow
         new ExportWindow(clips, name) { Owner = this }.ShowDialog();
     }
 
+    private void OnPlayerPdf(object sender, RoutedEventArgs e)
+    {
+        if (SquadList.SelectedItem is not SquadItem item) return;
+        var name = string.Concat($"Laporan {item.Player.Number} {item.Player.Name}".Split(Path.GetInvalidFileNameChars()));
+        var dialog = new SaveFileDialog { Filter = "PDF|*.pdf", FileName = name };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            SavePlayerPdf(item.Player, dialog.FileName);
+            StatusText.Text = $"Laporan disimpan: {dialog.FileName}";
+        }
+        catch (Exception ex)
+        {
+            Ui.Error(this, $"Gagal menyimpan: {ex.Message}");
+        }
+    }
+
+    internal void SavePlayerPdf(Player player, string path)
+    {
+        var teams = _library.Teams().ToDictionary(t => t.Id);
+        var score = _match.ScoreOur is null || _match.ScoreOpponent is null
+            ? "vs" : $"{_match.ScoreOur}-{_match.ScoreOpponent}";
+        var own = _session.Events.Where(e => e.PlayerIds.Contains(player.Id)).ToList();
+        var image = "";
+        if (own.Any(e => e.Location is not null))
+        {
+            var map = new PitchMap();
+            map.Show(own, _codes, PitchMapMode.Titik);
+            var size = new Size(840, 544);
+            map.Measure(size);
+            map.Arrange(new Rect(size));
+            map.UpdateLayout();
+            image = Path.Combine(Path.GetTempPath(), $"rekno-{Guid.NewGuid():N}.png");
+            Snapshot.Save(map, null, image);
+        }
+        try
+        {
+            PdfReport.SavePlayer(new ReportData
+            {
+                Title = $"{OurName.Text} {score} {OpponentName.Text}",
+                Subtitle = $"{_match.Date:dd-MM-yyyy}  {_match.Competition}".Trim(),
+                OurLogo = teams[_match.OurTeamId].LogoPath,
+                Events = _session.Events, Players = _players, Periods = _periods, Codes = _codes,
+                PitchImage = image
+            }, player, TeamName(player), path);
+        }
+        finally
+        {
+            if (image.Length > 0) File.Delete(image);
+        }
+    }
+
     private void OnPlayerClipDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (PlayerClips.SelectedItem is not ClipItem clip) return;
@@ -219,6 +282,36 @@ public partial class MainWindow
         var scroll = (ScrollViewer)sender;
         scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
         e.Handled = true;
+    }
+
+    // Pemain yang dipilih sebelum menekan kode.
+    private readonly HashSet<Guid> _armed = [];
+
+    private void BuildArmedPlayers()
+    {
+        var teamId = Team == "Lawan" ? _match.OpponentTeamId : _match.OurTeamId;
+        var squad = _players.Where(p => p.TeamId == teamId).ToList();
+        _armed.IntersectWith(squad.Select(p => p.Id));
+        ArmedPanel.Children.Clear();
+        ArmedTitle.Text = squad.Count == 0 ? "Belum ada pemain di tim ini (tombol Lineup)."
+            : _armed.Count == 0 ? "Pemain untuk tag berikutnya"
+            : "Tag berikutnya: " + string.Join(", ", squad.Where(p => _armed.Contains(p.Id)).Select(p => p.Name));
+        // Starter dulu, lalu cadangan, supaya yang sering dipakai di atas.
+        var starters = _lineup.Where(l => l.IsStarter).Select(l => l.PlayerId).ToHashSet();
+        foreach (var player in squad.OrderBy(p => !starters.Contains(p.Id)).ThenBy(p => p.Number))
+        {
+            var button = new Button
+            {
+                Content = player.Number, MinWidth = 38, ToolTip = player.Name, Focusable = false,
+                Style = (Style)FindResource(_armed.Contains(player.Id) ? "ChipOn" : "Chip")
+            };
+            button.Click += (_, _) =>
+            {
+                if (!_armed.Remove(player.Id)) _armed.Add(player.Id);
+                BuildArmedPlayers();
+            };
+            ArmedPanel.Children.Add(button);
+        }
     }
 
     private void BuildTimelinePlayers(MatchEvent? target)

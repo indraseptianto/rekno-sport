@@ -23,6 +23,61 @@ public partial class LibraryWindow : Window
         InitializeComponent();
         Closed += (_, _) => _packaging?.Cancel();
         Refresh();
+        VersionText.Text = $"Versi {GetType().Assembly.GetName().Version?.ToString(3)}";
+        if (!App.Smoke) Loaded += async (_, _) => await CheckForUpdate();
+    }
+
+    private Velopack.UpdateManager? _updater;
+    private Velopack.UpdateInfo? _update;
+
+    private async Task CheckForUpdate()
+    {
+        try
+        {
+            _updater = Updates.Manager();
+            if (await Updates.CheckAsync(_updater) is { } update) ShowUpdate(update);
+        }
+        catch (Exception ex)
+        {
+            // Tanpa internet aplikasi tetap dipakai seperti biasa.
+            App.Log(ex);
+        }
+    }
+
+    private void ShowUpdate(Velopack.UpdateInfo update)
+    {
+        _update = update;
+        UpdateText.Text = $"Versi {Updates.Version(update)} tersedia. Data pertandingan tidak berubah.";
+        UpdateBar.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Untuk tangkapan layar uji otomatis.</summary>
+    internal void PreviewUpdate()
+    {
+        UpdateText.Text = "Versi 9.9.9 tersedia. Data pertandingan tidak berubah.";
+        UpdateBar.Visibility = Visibility.Visible;
+    }
+
+    private async void OnUpdate(object sender, RoutedEventArgs e)
+    {
+        if (_updater is null || _update is null) return;
+        if (MessageBox.Show(this, "Unduh versi baru lalu mulai ulang aplikasi? Ekspor yang sedang berjalan akan batal.",
+                "Rekno Sport", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            var progress = new Progress<int>(p => UpdateText.Text = $"Mengunduh {p}%");
+            await _updater.DownloadUpdatesAsync(_update, p => ((IProgress<int>)progress).Report(p));
+            ExportQueue.CancelAll();
+            _updater.ApplyUpdatesAndRestart(_update);
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            UpdateButton.IsEnabled = true;
+            ShowUpdate(_update);
+            Ui.Error(this, $"Pembaruan gagal: {ex.Message}");
+        }
     }
 
     private void Refresh()
@@ -76,6 +131,9 @@ public partial class LibraryWindow : Window
             DemoButton.Content = "Isi data contoh";
         }
     }
+
+    private void OnCompare(object sender, RoutedEventArgs e) =>
+        new CompareWindow(_library) { Owner = this }.ShowDialog();
 
     private void OnTeams(object sender, RoutedEventArgs e)
     {

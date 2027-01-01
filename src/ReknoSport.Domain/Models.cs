@@ -32,6 +32,8 @@ public sealed record MatchEvent
     public IReadOnlyList<Guid> PlayerIds { get; init; } = [];
     public PitchPoint? Location { get; init; }
     public PitchPoint? EndLocation { get; init; }
+    /// <summary>Arah tembakan dilihat dari penembak: 0-1 di dalam gawang, di luar itu melenceng.</summary>
+    public PitchPoint? GoalPoint { get; init; }
     public IReadOnlyList<Scene> Drawings { get; init; } = [];
 }
 
