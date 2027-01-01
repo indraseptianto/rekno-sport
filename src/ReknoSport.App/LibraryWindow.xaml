@@ -11,6 +11,14 @@
               ToolTip="Membuka paket pertandingan (.zip) dari laptop lain"/>
       <TextBlock Text="Rekno Sport" Style="{StaticResource Heading}" FontSize="30"/>
     </DockPanel>
+    <Border x:Name="UpdateBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10" Padding="12,8"
+            BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="4">
+      <DockPanel>
+        <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="Perbarui sekarang"
+                Style="{StaticResource Primary}" Click="OnUpdate"/>
+        <TextBlock x:Name="UpdateText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      </DockPanel>
+    </Border>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
       <TextBlock Text="Cari" Style="{StaticResource MutedText}" Margin="0,0,10,0"/>
       <TextBox x:Name="SearchBox" TextChanged="OnSearch"/>
@@ -19,6 +27,7 @@
                Margin="0,8,0,0"/>
     <StackPanel x:Name="FooterBar" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
                 Margin="0,12,0,0">
+      <TextBlock x:Name="VersionText" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <Button x:Name="DemoButton" Content="Isi data contoh" Click="OnDemo" Margin="0,0,8,0"
               ToolTip="Membuat satu pertandingan contoh dengan video, tag, dan gambar"/>
       <Button Content="Ekspor proyek" Click="OnExportProject" Margin="0,0,8,0"

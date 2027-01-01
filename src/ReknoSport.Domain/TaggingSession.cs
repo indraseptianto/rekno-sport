@@ -17,7 +17,7 @@ public sealed class TaggingSession
     private sealed record EventStep(List<MatchEvent> Events) : Step;
     private sealed record EditStep(Guid VideoId, VideoEdit Before, VideoEdit After, string? Key, long At) : Step;
 
-    private readonly List<(CodeButton Code, long StartMs, string Team)> _open = [];
+    private readonly List<(CodeButton Code, long StartMs, string Team, IReadOnlyList<Guid> Players)> _open = [];
     private readonly LinkedList<Step> _undo = new();
     private readonly Stack<Step> _redo = new();
     private List<MatchEvent> _events;
@@ -34,35 +34,41 @@ public sealed class TaggingSession
     /// <summary>Durasi video; dipakai untuk memotong klip di ujung video.</summary>
     public long DurationMs { get; set; } = long.MaxValue;
 
-    public void Press(CodeButton code, long nowMs, string team = "")
+    /// <summary>
+    /// Menekan tombol kode. Pemain yang dipilih lebih dulu ikut tertaut; hasilnya true bila mereka terpakai
+    /// (tag dibuat atau rekaman dimulai), false bila penekanan ini hanya menghentikan rekaman.
+    /// </summary>
+    public bool Press(CodeButton code, long nowMs, string team = "", IReadOnlyList<Guid>? players = null)
     {
+        IReadOnlyList<Guid> tagged = players is null ? [] : [.. players];
         if (code.Mode == CodeMode.Instant)
         {
-            Commit([Create(code.Name, nowMs - code.LeadMs, nowMs + code.LagMs, team)]);
-            return;
+            Commit([Create(code.Name, nowMs - code.LeadMs, nowMs + code.LagMs, team) with { PlayerIds = [.. tagged] }]);
+            return true;
         }
 
         var index = _open.FindIndex(o => o.Code.Name == code.Name);
         if (index >= 0)
         {
             Close([_open[index]], nowMs);
-            return;
+            return false;
         }
 
         if (code.ExclusiveGroup is not null)
             Close(_open.Where(o => o.Code.ExclusiveGroup == code.ExclusiveGroup).ToList(), nowMs);
 
-        _open.Add((code, Math.Max(0, nowMs - code.LeadMs), team));
+        _open.Add((code, Math.Max(0, nowMs - code.LeadMs), team, tagged));
+        return true;
     }
 
     /// <summary>Klip yang diseret ke timeline: mulai tepat di titik jatuhnya.</summary>
-    public Guid Insert(CodeButton code, long startMs, string team = "")
+    public Guid Insert(CodeButton code, long startMs, string team = "", IReadOnlyList<Guid>? players = null)
     {
         // Kode kontinu tidak punya panjang tetap; beri 10 detik, bisa dipotong dari ujungnya.
         var length = code.Mode == CodeMode.Instant ? code.LeadMs + code.LagMs : 10_000;
         if (length <= 0) length = 10_000;
         var start = Math.Max(0, Math.Min(startMs, DurationMs - length));
-        Commit([Create(code.Name, start, start + length, team)]);
+        Commit([Create(code.Name, start, start + length, team) with { PlayerIds = [.. players ?? []] }]);
         return LastCreatedId!.Value;
     }
 
@@ -273,7 +279,7 @@ public sealed class TaggingSession
         if (_undo.Count > HistoryLimit) _undo.RemoveFirst();
     }
 
-    private void Close(List<(CodeButton Code, long StartMs, string Team)> items, long nowMs)
+    private void Close(List<(CodeButton Code, long StartMs, string Team, IReadOnlyList<Guid> Players)> items, long nowMs)
     {
         var created = new List<MatchEvent>();
         foreach (var item in items)
@@ -282,7 +288,7 @@ public sealed class TaggingSession
             var end = Math.Min(DurationMs, nowMs + item.Code.LagMs);
             // Video dimundurkan sebelum titik mulai: rekaman dibuang.
             if (end > item.StartMs)
-                created.Add(Create(item.Code.Name, item.StartMs, end, item.Team));
+                created.Add(Create(item.Code.Name, item.StartMs, end, item.Team) with { PlayerIds = [.. item.Players] });
         }
         if (created.Count > 0) Commit(created);
     }

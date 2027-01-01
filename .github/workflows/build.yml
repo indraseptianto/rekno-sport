@@ -64,6 +64,9 @@ jobs:
           Copy-Item releases\*Setup.exe unduhan\ReknoSport-Setup.exe
           Copy-Item releases\*Portable.zip unduhan\ReknoSport-Portable.zip
           Copy-Item UJI.md unduhan\
+          # Berkas yang dibaca pembaruan otomatis.
+          Copy-Item releases\*-full.nupkg unduhan\
+          Copy-Item releases\releases.win.json unduhan\
           Get-ChildItem unduhan | Format-Table Name, Length
       - name: Uji pasang installer
         timeout-minutes: 8
@@ -81,6 +84,22 @@ jobs:
           if (Test-Path "$out\error.txt") { Get-Content "$out\error.txt" }
           if ($p.ExitCode -ne 0) { exit 1 }
           Write-Output "Installer OK: terpasang dan smoke test lolos."
+
+          # Uji pembaruan: buat versi lebih tinggi, lalu aplikasi terpasang memperbarui dirinya.
+          $vpk = "$env:RUNNER_TEMP\versi-uji"
+          vpk pack --packId ReknoSportApp --packVersion 99.0.0 --packDir publish --mainExe ReknoSport.exe --packTitle "Rekno Sport" --outputDir $vpk
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process $exe -ArgumentList '--update', "`"$vpk`"" -Wait -PassThru
+          if (Test-Path "$vpk\error.txt") { Get-Content "$vpk\error.txt" }
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $info = "$env:LOCALAPPDATA\ReknoSportApp\current\sq.version"
+          $done = $false
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path $info) -and (Select-String -Path $info -Pattern "<version>99.0.0</version>" -Quiet)) { $done = $true; break }
+          }
+          if (-not $done) { Write-Error "Pembaruan tidak terpasang"; exit 1 }
+          Write-Output "Pembaruan OK: aplikasi terpasang naik ke 99.0.0."
       - uses: actions/upload-artifact@v4
         with:
           name: rekno-sport-installer
@@ -122,6 +141,7 @@ jobs:
           Installer belum ditandatangani: bila SmartScreen muncul, pilih **More info → Run anyway**.
           FFmpeg (build LGPL dari BtbN/FFmpeg-Builds) sudah dibundel; lisensinya ada di folder ``ffmpeg``.
           "@ | Set-Content "$env:RUNNER_TEMP\catatan.md"
-          gh release create $tag unduhan\ReknoSport-Setup.exe unduhan\ReknoSport-Portable.zip unduhan\UJI.md --target $env:GITHUB_SHA --title "Rekno Sport $version" --notes-file "$env:RUNNER_TEMP\catatan.md" --prerelease
+          $package = (Get-ChildItem unduhan\*-full.nupkg).FullName
+          gh release create $tag unduhan\ReknoSport-Setup.exe unduhan\ReknoSport-Portable.zip unduhan\UJI.md $package unduhan\releases.win.json --target $env:GITHUB_SHA --title "Rekno Sport $version" --notes-file "$env:RUNNER_TEMP\catatan.md" --prerelease
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Write-Output "Rilis $tag terbit."

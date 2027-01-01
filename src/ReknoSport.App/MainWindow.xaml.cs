@@ -127,6 +127,8 @@ public partial class MainWindow : Window
         MatchInfo.Text = $"{_match.Competition}  {_match.Date:dd MMM yyyy}".Trim();
         TeamUs.Content = OurName.Text;
         TeamThem.Content = OpponentName.Text;
+        TeamUs.Checked += (_, _) => { _armed.Clear(); BuildArmedPlayers(); };
+        TeamThem.Checked += (_, _) => { _armed.Clear(); BuildArmedPlayers(); };
     }
 
     private Brush CodeBrush(string name) =>
@@ -166,6 +168,7 @@ public partial class MainWindow : Window
         FilterPlayer.SelectedIndex = 0;
         Timeline.Players = _players;
         BuildSquadList();
+        BuildArmedPlayers();
     }
 
     private void LoadVideos(Guid? select)
@@ -278,8 +281,12 @@ public partial class MainWindow : Window
             StatusText.Text = "Tambah video dulu.";
             return;
         }
-        _session.Press(code, NowMs, Team);
+        var chosen = _armed.Count;
+        // Pilihan pemain hanya berlaku untuk satu tag.
+        if (_session.Press(code, NowMs, Team, [.. _armed])) _armed.Clear();
         Persist();
+        BuildArmedPlayers();
+        if (chosen > 0 && _armed.Count == 0) StatusText.Text = $"{code.Name} ditandai untuk {chosen} pemain.";
     }
 
     private void DropCode(string name, long ms)
@@ -289,8 +296,10 @@ public partial class MainWindow : Window
             StatusText.Text = "Tambah video dulu.";
             return;
         }
-        var id = _session.Insert(code, ms, Team);
+        var id = _session.Insert(code, ms, Team, [.. _armed]);
+        _armed.Clear();
         Persist();
+        BuildArmedPlayers();
         SelectEvent(id);
         SeekTo(_session.Events.First(e => e.Id == id).StartMs);
     }

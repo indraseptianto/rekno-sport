@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.13.0
+# Panduan uji Rekno Sport 0.14.0
 
 ## Pasang
 
@@ -118,3 +118,9 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 4. **Statistik**: Matrix, Ringkasan, Peta, dan Template menampilkan dua tim.
 5. **Lineup**: Template, isi, lalu Impor. Atau **Tambah pemain** satu per satu.
 6. Pilih klip di timeline, klik nama pemain di bawahnya (atau seret nama ke klip). Buka tab **Klip pemain**, klik pemain, lalu **Putar semua** atau **Ekspor video pemain**.
+
+## N. Pemain saat tagging, laporan pemain, pembaruan
+
+1. Tab **Kode**: klik satu atau dua nomor pemain, lalu tekan kode. Tag tertaut ke pemain itu dan pilihan kosong lagi.
+2. Tab **Klip pemain**: pilih pemain, **Laporan PDF**. Buka PDF-nya dan periksa ringkasan, peta, dan daftar klip.
+3. Pembaruan: pasang 0.14.0 manual. Mulai rilis berikutnya, muncul bilah **Perbarui sekarang** di layar awal.

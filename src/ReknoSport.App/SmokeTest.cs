@@ -272,6 +272,15 @@ internal static class SmokeTest
         var players = new MainWindow(library, match);
         players.BottomTabs.SelectedItem = players.PlayerTab;
         Capture(players, folder, "klip-pemain");
+        var tagged = library.LoadEvents(match.Id).SelectMany(x => x.PlayerIds).First();
+        var player = library.Players(match.OurTeamId).Concat(library.Players(match.OpponentTeamId))
+            .First(x => x.Id == tagged);
+        var report = Path.Combine(folder, "pemain.pdf");
+        players.SavePlayerPdf(player, report);
+        if (new FileInfo(report).Length < 2_000) throw new InvalidOperationException("Laporan pemain kosong.");
+        var updating = new LibraryWindow(library);
+        updating.PreviewUpdate();
+        Capture(updating, folder, "pembaruan");
 
         // Slow motion, zoom, dan rekaman suara (nada uji sebagai pengganti mikrofon).
         var tone = Path.Combine(folder, "suara.wav");

@@ -84,6 +84,12 @@
             <RadioButton x:Name="TeamUs" Style="{StaticResource Segment}" IsChecked="True"/>
             <RadioButton x:Name="TeamThem" Grid.Column="1" Style="{StaticResource Segment}"/>
           </Grid>
+          <StackPanel DockPanel.Dock="Top" Margin="12,2,6,0">
+            <TextBlock x:Name="ArmedTitle" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+            <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" MaxHeight="96">
+              <WrapPanel x:Name="ArmedPanel"/>
+            </ScrollViewer>
+          </StackPanel>
           <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="CodePanel" Margin="12,0,6,12"/>
           </ScrollViewer>
@@ -250,7 +256,8 @@
           <DockPanel Grid.Column="1">
             <WrapPanel DockPanel.Dock="Top" Margin="8,6,8,2">
               <Button x:Name="PlayPlayerButton" Content="Putar semua" Click="OnPlayPlayer" Margin="0,0,6,4" Padding="10,3"/>
-              <Button x:Name="ExportPlayerButton" Content="Ekspor video pemain" Click="OnExportPlayer" Margin="0,0,12,4" Padding="10,3"/>
+              <Button x:Name="ExportPlayerButton" Content="Ekspor video pemain" Click="OnExportPlayer" Margin="0,0,6,4" Padding="10,3"/>
+              <Button x:Name="PlayerPdfButton" Content="Laporan PDF" Click="OnPlayerPdf" Margin="0,0,12,4" Padding="10,3"/>
               <TextBlock x:Name="PlayerHint" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
             </WrapPanel>
             <ListBox x:Name="PlayerClips" Focusable="False" MouseDoubleClick="OnPlayerClipDoubleClick"/>

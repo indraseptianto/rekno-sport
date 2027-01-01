@@ -101,6 +101,22 @@ public class FeedbackTests
     }
 
     [Fact]
+    public void Players_chosen_before_a_code_are_linked_to_the_tag()
+    {
+        var player = Guid.NewGuid();
+        var session = new TaggingSession();
+        var shot = new CodeButton("Tembakan", "", 'T', CodeMode.Instant, 1_000, 1_000, "#fff", null, true);
+        var press = new CodeButton("Press", "", 'P', CodeMode.Continuous, 0, 0, "#fff", null, true);
+        Assert.True(session.Press(shot, 5_000, "Kita", [player]));
+        Assert.Equal([player], session.Events[0].PlayerIds);
+        Assert.True(session.Press(press, 10_000, "Kita", [player]));
+        Assert.False(session.Press(press, 20_000, "Kita"));
+        Assert.Equal([player], session.Events[1].PlayerIds);
+        session.Insert(shot, 30_000, "Kita", [player]);
+        Assert.Equal([player], session.Events[2].PlayerIds);
+    }
+
+    [Fact]
     public void Lineup_survives_excel_and_json()
     {
         var rows = new List<LineupRow>
