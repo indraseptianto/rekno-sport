@@ -2,7 +2,7 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.14.0, versi uji (belum untuk dipakai produksi).
+**Status:** 0.15.0, versi uji (belum untuk dipakai produksi).
 
 ## Fitur
 
@@ -14,9 +14,12 @@ Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi 
 - **Edit video:** frame beku 2-30 detik, slow motion, zoom dengan keyframe, rekam voiceover. File asli tidak diubah.
 - **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
 - **Analisis dua tim:** filter, matrix, ringkasan, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
+- **Salinan ringan:** tombol **Buat salinan ringan** membuat video 540p agar rekaman panjang lancar di-scrub. Hanya untuk diputar di layar tagging; ekspor dan gambar tetap memakai file asli.
+- **Peta gawang:** di tab **Detail**, klik arah tembakan pada gambar gawang (di luar bingkai berarti melenceng). Tab **Peta gawang** di Statistik menampilkannya per tim dengan jumlah per zona.
+- **Bandingkan:** tombol **Bandingkan** di layar awal menampilkan jumlah dan persen berhasil tiap kode per pertandingan, rata-rata, grafik tren, dan pola lawan (bisa disaring per tim lawan); ekspor ke Excel/JSON.
 - **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`.
 
-**Baru di 0.14.0:** pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis. Dari 0.13.0 ke bawah, 0.14.0 masih harus dipasang manual sekali.
+**Baru di 0.15.0:** salinan ringan untuk rekaman besar, peta gawang, perbandingan antar pertandingan. **Di 0.14.0:** pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis (dari 0.13.0 ke bawah masih harus dipasang manual sekali).
 
 ## Impor dan ekspor event
 
@@ -156,8 +159,5 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 
 Urutan menurut manfaat untuk analis; belum dikerjakan.
 
-1. **Video proxy:** salinan ringan agar rekaman besar lancar diputar dan di-scrub.
-2. **Peta gawang:** arah dan hasil tembakan pada gambar gawang.
-3. **Perbandingan antar pertandingan:** tren tim sendiri dan pola lawan.
-4. **Multi-kamera:** dua video disinkronkan, pindah sudut di momen yang sama.
-5. **Live tagging (v2.0 di [prd.md](prd.md)).**
+1. **Multi-kamera:** dua video disinkronkan, pindah sudut di momen yang sama.
+2. **Live tagging (v2.0 di [prd.md](prd.md)).**

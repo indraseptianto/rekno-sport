@@ -162,6 +162,10 @@ public sealed class TaggingSession
             : e with { EndLocation = p };
     });
 
+    /// <summary>Titik di bidang gawang; null menghapusnya.</summary>
+    public void SetGoalPoint(Guid id, PitchPoint? point) =>
+        Update(id, e => e with { GoalPoint = point is null ? null : GoalMouth.Clamp(point) });
+
     /// <summary>Tambah gambar, atau ganti yang ID-nya sama. Gambar tanpa bentuk dihapus.</summary>
     public void SetScene(Guid id, Scene scene) => Update(id, e => e with
     {

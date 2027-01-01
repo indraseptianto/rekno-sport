@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         _refreshing = false;
 
         Pitch.Picked += point => Change(id => _session.AddPoint(id, point));
+        Goal.Picked += point => Change(id => _session.SetGoalPoint(id, point));
         Timeline.Selected += id =>
         {
             SelectEvent(id);
@@ -392,6 +393,10 @@ public partial class MainWindow : Window
         var target = Target;
         if (!NoteBox.IsKeyboardFocused) NoteBox.Text = target?.Note ?? "";
         Pitch.Show(target?.Location, target?.EndLocation);
+        Goal.Show(target?.GoalPoint);
+        GoalText.Text = target?.GoalPoint is { } shot
+            ? $"Arah tembakan: {GoalMouth.Describe(shot)}"
+            : "Arah tembakan: klik di gawang, atau di luarnya bila melenceng.";
         TargetTitle.Text = target?.Code ?? "Belum ada event";
         TargetTime.Text = target is null
             ? "Tandai dari tab Kode, atau pilih event di daftar."
@@ -701,6 +706,8 @@ public partial class MainWindow : Window
     private void OnSwapTeam(object sender, RoutedEventArgs e) =>
         Change(id => _session.SetTeam(id, Target?.Team == "Kita" ? "Lawan" : "Kita"));
 
+    private void OnClearGoal(object sender, RoutedEventArgs e) => Change(id => _session.SetGoalPoint(id, null));
+
     private void OnClearPoints(object sender, RoutedEventArgs e) => Change(_session.ClearPoints);
 
     private void ApplyTemplate(IReadOnlyList<CodeButton> codes)
@@ -812,12 +819,15 @@ public partial class MainWindow : Window
         Video.Source = null;
         _filmstrip?.Cancel();
         Timeline.Thumbnails = [];
+        _onProxy = false;
         if (!File.Exists(video.Path))
         {
+            ShowProxyState();
             if (Ui.Confirm(this, $"Video tidak ditemukan:\n{video.Path}\n\nCari filenya sekarang?")) Relink();
             return;
         }
-        Video.Source = new Uri(video.Path);
+        Video.Source = new Uri(PlaybackPath(video));
+        ShowProxyState();
         Video.Play();
         Video.Pause();
         LoadFilmstrip(video);
@@ -851,7 +861,7 @@ public partial class MainWindow : Window
     private void OnMediaOpened(object sender, RoutedEventArgs e)
     {
         if (_video is null) return;
-        if (Video.NaturalDuration.HasTimeSpan)
+        if (!_onProxy && Video.NaturalDuration.HasTimeSpan)
         {
             var duration = (long)Video.NaturalDuration.TimeSpan.TotalMilliseconds;
             _session.DurationMs = duration;

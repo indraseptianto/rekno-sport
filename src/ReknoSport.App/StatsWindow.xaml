@@ -62,6 +62,27 @@
           </Grid>
         </DockPanel>
       </TabItem>
+      <TabItem Header="Peta gawang">
+        <DockPanel Margin="6">
+          <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
+                     Text="Dilihat dari penembak. Titik penuh tepat sasaran, cincin melenceng; angka = tembakan per zona."/>
+          <Grid VerticalAlignment="Top">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition/>
+              <ColumnDefinition Width="12"/>
+              <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock x:Name="OurGoalTitle" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap"/>
+              <local:GoalView x:Name="OurGoal"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock x:Name="TheirGoalTitle" FontWeight="SemiBold" Margin="0,0,0,4" TextWrapping="Wrap"/>
+              <local:GoalView x:Name="TheirGoal"/>
+            </StackPanel>
+          </Grid>
+          </DockPanel>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.14.0
+# Panduan uji Rekno Sport 0.15.0
 
 ## Pasang
 
@@ -124,3 +124,9 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 1. Tab **Kode**: klik satu atau dua nomor pemain, lalu tekan kode. Tag tertaut ke pemain itu dan pilihan kosong lagi.
 2. Tab **Klip pemain**: pilih pemain, **Laporan PDF**. Buka PDF-nya dan periksa ringkasan, peta, dan daftar klip.
 3. Pembaruan: pasang 0.14.0 manual. Mulai rilis berikutnya, muncul bilah **Perbarui sekarang** di layar awal.
+
+## O. Salinan ringan, peta gawang, bandingkan
+
+1. Buka rekaman pertandingan penuh, klik **Buat salinan ringan** di samping tombol Kickoff. Tunggu sampai 100%, lalu geser-geser timeline dan bandingkan dengan **Pakai file asli**. Catat lama pembuatannya.
+2. Pilih sebuah tembakan, tab **Detail**, klik arahnya di gawang (klik di luar bingkai bila melenceng). Buka **Statistik**, tab **Peta gawang**.
+3. Setelah ada minimal dua pertandingan bertag, layar awal, **Bandingkan**. Pilih baris untuk grafiknya, ganti ke **Lawan**, saring satu tim lawan, lalu **Ekspor**.

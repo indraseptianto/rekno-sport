@@ -6,6 +6,8 @@
   <DockPanel Margin="24,20">
     <DockPanel x:Name="HeaderBar" DockPanel.Dock="Top" Margin="0,0,0,14">
       <Button DockPanel.Dock="Right" Content="Pertandingan baru" Style="{StaticResource Primary}" Click="OnNew"/>
+      <Button DockPanel.Dock="Right" Content="Bandingkan" Click="OnCompare" Margin="0,0,8,0"
+              ToolTip="Tren tim sendiri dan pola lawan dari beberapa pertandingan"/>
       <Button DockPanel.Dock="Right" Content="Tim dan pemain" Click="OnTeams" Margin="0,0,8,0"/>
       <Button DockPanel.Dock="Right" Content="Impor proyek" Click="OnImportProject" Margin="0,0,8,0"
               ToolTip="Membuka paket pertandingan (.zip) dari laptop lain"/>

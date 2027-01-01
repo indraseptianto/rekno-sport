@@ -278,6 +278,54 @@ internal static class SmokeTest
         var report = Path.Combine(folder, "pemain.pdf");
         players.SavePlayerPdf(player, report);
         if (new FileInfo(report).Length < 2_000) throw new InvalidOperationException("Laporan pemain kosong.");
+        // Salinan ringan: dibuat, dipakai, dan posisi tetap bisa dikendalikan.
+        var light = new MainWindow(library, match);
+        Capture(light, folder, "salinan-ringan", () =>
+        {
+            Wait(light.FilmstripTask);
+            Wait(light.CreateProxyAsync(light.CurrentVideo!));
+            if (!light.PlayingProxy) throw new InvalidOperationException("Salinan ringan tidak dipakai.");
+        });
+
+        // Peta gawang: arah beberapa tembakan.
+        var aimed = library.LoadEvents(match.Id);
+        PitchPoint[] aims = [new(0.1, 0.15), new(0.85, 0.8), new(0.9, 0.2), new(1.12, 0.5), new(0.45, -0.2)];
+        var aim = 0;
+        library.SaveEvents(match.Id, [.. aimed.Select((x, i) => aim < aims.Length && i % 2 == 0
+            ? x with { GoalPoint = aims[aim++], Code = aim % 3 == 0 ? "Gol" : "Tembakan" } : x)]);
+        var goals = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
+        goals.Tabs.SelectedIndex = 3;
+        Capture(goals, folder, "statistik-gawang");
+        var shooting = new MainWindow(library, match);
+        shooting.SideTabs.SelectedIndex = 1;
+        Capture(shooting, folder, "arah-tembakan", shooting.ShowFirstEventDetail);
+
+        // Perbandingan: dua pertandingan tambahan berisi tag.
+        foreach (var (day, rival, count) in new[] { (6, "Latihan United", 4), (13, "Garuda Muda", 7) })
+        {
+            var other = new Match
+            {
+                OurTeamId = match.OurTeamId, OpponentTeamId = library.GetOrAddTeam(rival).Id,
+                Date = new DateOnly(2026, 12, day)
+            };
+            library.SaveMatch(other);
+            library.SaveEvents(other.Id, [.. Enumerable.Range(0, count * 3).Select(i => new MatchEvent
+            {
+                Id = Guid.NewGuid(), Code = new[] { "Build-up", "Duel", "Tembakan" }[i % 3], Team = i % 4 == 0 ? "Lawan" : "Kita",
+                StartMs = i * 10_000, EndMs = i * 10_000 + 5_000,
+                Labels = [new EventLabel("Hasil", i % 5 < 3 ? "Berhasil" : "Gagal")]
+            })]);
+        }
+        var compare = new CompareWindow(library);
+        Capture(compare, folder, "bandingkan", () =>
+        {
+            if (compare.RowCount == 0) throw new InvalidOperationException("Tabel perbandingan kosong.");
+            var sheet = Path.Combine(folder, "perbandingan.xlsx");
+            compare.Export(sheet);
+            if (ReknoSport.Reports.StatSheet.Load(sheet).Count != 4)
+                throw new InvalidOperationException("Ekspor perbandingan tidak lengkap.");
+        });
+
         var updating = new LibraryWindow(library);
         updating.PreviewUpdate();
         Capture(updating, folder, "pembaruan");

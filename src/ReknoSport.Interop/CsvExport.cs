@@ -17,7 +17,7 @@ public static class CsvExport
         var videoNames = (videos ?? []).ToDictionary(v => v.Id, v => Path.GetFileName(v.Path));
         var playerNames = (players ?? []).ToDictionary(p => p.Id, p => $"{p.Number} {p.Name}");
         var csv = new StringBuilder(
-            "menit,kode,tim,mulai_detik,selesai_detik,label,favorit,nilai,catatan,pemain,x,y,x_akhir,y_akhir,video\r\n");
+            "menit,kode,tim,mulai_detik,selesai_detik,label,favorit,nilai,catatan,pemain,x,y,x_akhir,y_akhir,video,gawang_x,gawang_y\r\n");
         foreach (var e in events)
         {
             string[] cells =
@@ -37,7 +37,9 @@ public static class CsvExport
                 e.Location is { } b ? Number(b.Y) : "",
                 e.EndLocation is { } c ? Number(c.X) : "",
                 e.EndLocation is { } d ? Number(d.Y) : "",
-                videoNames.GetValueOrDefault(e.VideoId, "")
+                videoNames.GetValueOrDefault(e.VideoId, ""),
+                e.GoalPoint is { } g ? Number(g.X) : "",
+                e.GoalPoint is { } h ? Number(h.Y) : ""
             ];
             csv.Append(string.Join(',', cells.Select(Escape))).Append("\r\n");
         }

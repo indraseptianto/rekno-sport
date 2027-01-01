@@ -1,0 +1,38 @@
+<Window x:Class="ReknoSport.App.CompareWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ReknoSport.App"
+        Style="{StaticResource AppWindow}"
+        Title="Bandingkan pertandingan" Width="1100" Height="700" MinWidth="820" MinHeight="480"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <DockPanel DockPanel.Dock="Left" Width="280" Margin="0,0,12,0">
+      <StackPanel DockPanel.Dock="Top">
+        <TextBlock Text="Tim kita" Style="{StaticResource MutedText}" Margin="0,0,0,4"/>
+        <ComboBox x:Name="TeamBox" DisplayMemberPath="Name" SelectionChanged="OnTeamChanged"/>
+        <TextBlock Text="Lawan" Style="{StaticResource MutedText}" Margin="0,10,0,4"/>
+        <ComboBox x:Name="OpponentBox" DisplayMemberPath="Name" SelectionChanged="OnOpponentChanged"/>
+        <TextBlock Text="Pertandingan" Style="{StaticResource MutedText}" Margin="0,10,0,4"/>
+      </StackPanel>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="MatchPanel"/>
+      </ScrollViewer>
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Button DockPanel.Dock="Right" Content="Ekspor" Click="OnExport"
+              ToolTip="Semua tabel, tim sendiri dan lawan, ke Excel atau JSON"/>
+      <StackPanel Orientation="Horizontal">
+        <ComboBox x:Name="SideBox" Width="190" SelectionChanged="OnViewChanged"/>
+        <ComboBox x:Name="ValueBox" Width="150" Margin="8,0,0,0" SelectionChanged="OnViewChanged"/>
+      </StackPanel>
+    </DockPanel>
+    <TextBlock x:Name="InfoText" DockPanel.Dock="Top" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+               Margin="0,0,0,8"/>
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <TextBlock x:Name="ChartTitle" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <local:TrendChart x:Name="Chart" Height="190"/>
+    </StackPanel>
+    <DataGrid x:Name="Table" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
+              SelectionMode="Single" HeadersVisibility="Column" SelectionChanged="OnRowChanged"/>
+  </DockPanel>
+</Window>

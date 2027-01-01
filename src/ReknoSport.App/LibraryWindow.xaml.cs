@@ -132,6 +132,9 @@ public partial class LibraryWindow : Window
         }
     }
 
+    private void OnCompare(object sender, RoutedEventArgs e) =>
+        new CompareWindow(_library) { Owner = this }.ShowDialog();
+
     private void OnTeams(object sender, RoutedEventArgs e)
     {
         new TeamsWindow(_library) { Owner = this }.ShowDialog();
