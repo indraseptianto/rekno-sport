@@ -138,7 +138,7 @@
     </TabControl>
 
     <!-- Timeline dan daftar -->
-    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="330">
+    <TabControl x:Name="BottomTabs" DockPanel.Dock="Bottom" Height="350">
       <TabItem Header="Timeline">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="8,4" LastChildFill="False">
@@ -182,7 +182,8 @@
           <DockPanel DockPanel.Dock="Bottom" Margin="8,2,8,0">
             <TextBlock Text="Pemain" Style="{StaticResource MutedText}" Margin="0,0,8,0" VerticalAlignment="Center"
                        ToolTip="Klik untuk menautkan ke klip terpilih, atau seret ke klip"/>
-            <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                          PreviewMouseWheel="OnPlayersWheel">
               <StackPanel x:Name="TimelinePlayers" Orientation="Horizontal"/>
             </ScrollViewer>
           </DockPanel>

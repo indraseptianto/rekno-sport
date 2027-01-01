@@ -89,7 +89,7 @@ public partial class StatsWindow : Window
                 // "Tim: kolom" ditulis dua baris agar muat.
                 Header = table.Headers[i].Replace(": ", "\n"),
                 Binding = new Binding($"[{i}]"),
-                Width = i == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 90,
+                Width = i == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 100,
                 MinWidth = i == 0 ? 130 : 0
             });
         grid.ItemsSource = table.Rows;

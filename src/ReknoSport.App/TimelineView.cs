@@ -383,7 +383,8 @@ public sealed class TimelineView : FrameworkElement
             dc.DrawRoundedRectangle(Voice, null, badge, 3, 3);
             dc.DrawText(text($"Suara {voice.LengthMs / 1000}s", 10, Ink, "Segoe UI"), new Point(badge.Left + 4, badge.Top));
         }
-        foreach (var split in _edit.Splits.Where(c => _edit.RemovedAt(c) is null))
+        // Sambungan bekas potongan terhapus tetap bergaris merah.
+        foreach (var split in _edit.Splits.Where(c => _edit.RemovedAt(c) is null && _edit.Removed.All(r => r.EndMs != c)))
             dc.DrawRectangle(Brushes.White, new Pen(Ink, 1), new Rect(XOf(split) - 1.5, top - 1, 3, height + 2));
         if (_piece is { } piece && !_edit.IsGone(piece.StartMs, piece.EndMs))
             dc.DrawRoundedRectangle(null, new Pen(Accent, 2),

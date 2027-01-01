@@ -155,7 +155,8 @@ public partial class MainWindow
             .Select(p => new SquadItem(p, $"#{p.Number} {p.Name}  ({TeamName(p)}): {counts.GetValueOrDefault(p.Id)} klip"))
             .ToList();
         SquadList.ItemsSource = items;
-        SquadList.SelectedItem = items.FirstOrDefault(i => i.Player.Id == selected) ?? items.FirstOrDefault();
+        SquadList.SelectedItem = items.FirstOrDefault(i => i.Player.Id == selected)
+            ?? items.FirstOrDefault(i => counts.ContainsKey(i.Player.Id)) ?? items.FirstOrDefault();
         ShowPlayerClips();
     }
 
@@ -210,6 +211,14 @@ public partial class MainWindow
             Timeline.PositionMs = clip.Event.StartMs;
         }
         SelectEvent(clip.Event.Id);
+    }
+
+    // Bilah pemain tanpa scrollbar agar hemat tempat; roda mouse menggesernya.
+    private void OnPlayersWheel(object sender, MouseWheelEventArgs e)
+    {
+        var scroll = (ScrollViewer)sender;
+        scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
     }
 
     private void BuildTimelinePlayers(MatchEvent? target)
