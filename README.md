@@ -6,14 +6,31 @@ Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi 
 
 ## Fitur
 
-- **Tagging:** tombol kode dan hotkey, seret kode ke timeline, pemain, label, catatan, lokasi di lapangan.
-- **Timeline:** toolbar potong, hapus kiri/kanan, hapus, bekukan; geser dan potong klip, hapus, salin-tempel, catatan (klik kanan).
-- **Edit video:** potong dan buang bagian, frame beku 2-30 detik, slow motion, zoom dengan keyframe, rekam voiceover. File asli tidak diubah.
+- **Tagging:** tombol kode dan hotkey, seret kode ke timeline, label, catatan, lokasi di lapangan.
+- **Pemain:** lineup dua tim (tambah satu per satu atau impor Excel/JSON), tautkan pemain ke klip lewat bilah di bawah timeline (klik atau seret), tab **Klip pemain** untuk memutar dan mengekspor klip tiap pemain.
+- **Timeline:** potong video, hapus potongan (hilang dari timeline, bisa dikembalikan), hapus kiri/kanan, bekukan; geser, potong, hapus, dan salin-tempel klip.
+- **Catatan:** catatan per klip dan per momen video, terkumpul di tab **Catatan**.
+- **Edit video:** frame beku 2-30 detik, slow motion, zoom dengan keyframe, rekam voiceover. File asli tidak diubah.
 - **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
-- **Analisis:** filter, matrix, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
-- **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`, impor/ekspor Excel, JSON, XML, CSV.
+- **Analisis dua tim:** filter, matrix, ringkasan, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
+- **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`.
 
-**Baru di 0.13.0:** potongan yang dihapus hilang dari timeline; daftar impor/ekspor event (LiveTag.Pro, Focus, Metrica, Nacsport, Playmaker, Sportscode, Stats Perform, StatsBomb, Wyscout, SICS, Ubitrack, Focus JSON; belum diuji dengan file asli); catatan momen; statistik dua tim; impor/ekspor lineup; klip per pemain.
+**Baru di 0.13.0:** potongan video yang dihapus hilang dari timeline, daftar impor/ekspor event, catatan momen, statistik dua tim, impor/ekspor lineup, klip per pemain.
+
+## Impor dan ekspor event
+
+Tombol **Impor** dan **Ekspor** ada di tab **Daftar event**.
+
+| Format | Cara dibaca |
+|---|---|
+| LiveTag.Pro, Focus, Metrica, Nacsport, Playmaker, Sportscode, StatsBomb, Wyscout (XML) | Struktur XML Sportscode |
+| Stats Perform (XML) | Struktur Opta F24; butuh **Kickoff** sudah ditandai |
+| SICS, Ubitrack, XML lain | Dibaca umum dari nama kolom waktu dan kode |
+| Focus JSON | Dibaca umum dari nama kolom |
+| Excel, JSON Rekno Sport | Format bawaan (kolom wajib Excel: **Kode**, **Mulai**, **Selesai**) |
+| CSV | Hanya ekspor |
+
+Format pihak ketiga **belum diuji dengan file asli** dari aplikasinya. Bila impor gagal atau hasilnya aneh, sertakan contoh filenya di laporan.
 
 ## Mencoba tanpa build
 
@@ -39,8 +56,8 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
 1. **Tim dan pemain** → tambah tim, isi pemain atau impor CSV.
 2. **Pertandingan baru** → tim kita, lawan, tanggal, kompetisi, skor, venue → **Buka**.
 3. **Tambah video** (bisa beberapa file), lalu tandai **Kickoff babak 1 / 2** di posisi kickoff.
-4. **Lineup** → starter, cadangan, menit masuk dan keluar.
-5. Tag lewat tombol di tab **Kode** (pilih tim dulu) atau hotkey. Lengkapi pemain, label, catatan, dan lokasi lapangan di tab **Detail**.
+4. **Lineup** → tambah pemain atau impor (Excel/JSON, ada **Template**), lalu starter, cadangan, menit masuk dan keluar.
+5. Tag lewat tombol di tab **Kode** (pilih tim dulu) atau hotkey. Tautkan pemain lewat bilah **Pemain** di bawah timeline; label, catatan, dan lokasi lapangan di tab **Detail**.
 6. **Gambar** (atau F2): jeda di momen dalam event, gambar di frame beku. Tampil di presentasi dan ekspor. Bentuk bisa diseret dengan **Pilih & seret**. Tidak perlu menandai event dulu.
    - Efek: Cakram, Cincin, Sorot cahaya, Spotlight, Label nama, Lensa, Formasi, Zona pemain, Panah tebal, Lari, Panah, Garis, Coret, Lingkaran, Area, Teks, Zona warna, Zona arsir, Sorot kaki, Teks lapangan, Keterangan, Garis offside, Jarak.
    - **Kalibrasi**: klik 4 sudut kotak penalti (atau kotak gawang, setengah lapangan). Cincin, cakram, dan teks lapangan mengikuti perspektif; garis offside, jarak (m), dan kecepatan pemain (km/j) bisa ditampilkan.
@@ -50,9 +67,9 @@ Unduh build **LGPL** Windows x64, misalnya `ffmpeg-master-latest-win64-lgpl.zip`
 7. Review di tab **Timeline** atau **Daftar event** (dengan filter).
 8. **Statistik** → matrix (klik angka untuk memutar klip), ringkasan, peta lapangan, laporan PDF, XLSX, CSV. Isinya mengikuti filter aktif.
 9. **Playlist** → tambahkan klip, seret untuk mengurutkan, beri catatan, lalu **Presentasi** (F11 layar penuh), **Ekspor video** (klip), atau **Video presentasi**: satu MP4 dengan slide judul, transisi pudar, dan editan video. **Ekspor video** biasa tidak membawa editan video.
-10. Di timeline, klik strip video atau buka tab **Edit** untuk memotong, membekukan, slow motion, zoom, dan voiceover; hasilnya diekspor lewat **Ekspor video** di tab itu.
+10. Di timeline, **Potong** di dua titik, klik potongannya, lalu `Delete` untuk menghapusnya. Buka tab **Edit** untuk membekukan, slow motion, zoom, dan voiceover; hasilnya diekspor lewat **Ekspor video** di tab itu.
 
-XML bergaya Sportscode, Excel, dan JSON bisa diekspor dan diimpor lewat menu impor/ekspor (CSV hanya ekspor). Kolom wajib Excel: **Kode**, **Mulai**, **Selesai**. Logo tim untuk PDF dipilih di **Tim dan pemain**.
+Logo tim untuk PDF dipilih di **Tim dan pemain**.
 
 ### Format CSV pemain
 
@@ -79,12 +96,11 @@ Nomor punggung yang sudah ada di tim akan diperbarui.
 | `Enter` | Hentikan semua rekaman kontinu |
 | `Esc` | Batalkan rekaman terakhir |
 | `Backspace` | Hapus tag terakhir |
-| `Delete` | Hapus klip yang dipilih di timeline |
+| `Delete` | Hapus yang dipilih: klip, potongan video, atau frame beku |
 | `Ctrl+C` / `Ctrl+V` | Salin klip, tempel di posisi video |
-| `Ctrl+B` | Potong di garis: klip terpilih, atau video |
+| `Ctrl+B` | Potong video di garis (klip dipotong lewat klik kanan) |
 | `Ctrl+S` | Simpan proyek ke `Dokumen\\Rekno Sport\\Proyek` (tanpa video) |
 | `Ctrl+F` | Bekukan frame di posisi sekarang |
-
 | `Ctrl+Z` / `Ctrl+Y` | Urungkan / ulangi tag dan editan video |
 | Huruf dan angka | Tombol kode sesuai template |
 
@@ -106,7 +122,7 @@ File `<video>.rekno.json` dari versi awal ditawarkan untuk diimpor saat videonya
 |---|---|
 | `src/ReknoSport.Domain` | Model dan aturan tagging |
 | `src/ReknoSport.Data` | SQLite + EF Core |
-| `src/ReknoSport.Interop` | XML bergaya Sportscode, CSV |
+| `src/ReknoSport.Interop` | Impor/ekspor event: XML, JSON, CSV |
 | `src/ReknoSport.Export` | Ekspor video lewat FFmpeg |
 | `src/ReknoSport.Reports` | Laporan XLSX (ClosedXML) dan PDF (MigraDoc) |
 | `src/ReknoSport.App` | UI WPF |
@@ -132,4 +148,18 @@ Belum diuji: pemakaian manual, pemutaran dan ekspor rekaman pertandingan asli, e
 - Installer belum ditandatangani dan belum ada pembaruan otomatis.
 - Antrean ekspor tidak disimpan; menutup aplikasi membatalkan ekspor yang berjalan.
 - Belum ada: proxy video, bahasa Inggris, musik latar, perbandingan antar pertandingan, tombol tertaut.
-- Voiceover dengan mikrofon asli dan pratinjau zoom saat video berjalan belum diuji manual.
+- Voiceover dengan mikrofon asli, pratinjau zoom saat video berjalan, klik dan seret di timeline, dan `Ctrl+S` belum diuji manual.
+- Tag di bagian video yang dihapus tidak tampil di timeline, tetapi tetap ada di daftar event dan statistik.
+
+## Rencana berikutnya (usulan)
+
+Urutan menurut manfaat untuk analis; belum dikerjakan.
+
+1. **Pilih pemain saat tagging:** klik pemain lalu kode, tag langsung tertaut.
+2. **Pembaruan otomatis:** aplikasi menawarkan versi baru tanpa unduh installer manual.
+3. **Laporan per pemain (PDF):** statistik, peta lokasi, dan daftar klip satu pemain.
+4. **Video proxy:** salinan ringan agar rekaman besar lancar diputar dan di-scrub.
+5. **Peta gawang:** arah dan hasil tembakan pada gambar gawang.
+6. **Perbandingan antar pertandingan:** tren tim sendiri dan pola lawan.
+7. **Multi-kamera:** dua video disinkronkan, pindah sudut di momen yang sama.
+8. **Live tagging (v2.0 di [prd.md](prd.md)).**
