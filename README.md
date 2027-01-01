@@ -2,7 +2,7 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.12.0, versi uji (belum untuk dipakai produksi).
+**Status:** 0.13.0, versi uji (belum untuk dipakai produksi).
 
 ## Fitur
 
@@ -12,6 +12,8 @@ Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi 
 - **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
 - **Analisis:** filter, matrix, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
 - **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`, impor/ekspor Excel, JSON, XML, CSV.
+
+**Baru di 0.13.0:** potongan yang dihapus hilang dari timeline; daftar impor/ekspor event (LiveTag.Pro, Focus, Metrica, Nacsport, Playmaker, Sportscode, Stats Perform, StatsBomb, Wyscout, SICS, Ubitrack, Focus JSON; belum diuji dengan file asli); catatan momen; statistik dua tim; impor/ekspor lineup; klip per pemain.
 
 ## Mencoba tanpa build
 

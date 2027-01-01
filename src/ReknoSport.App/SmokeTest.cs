@@ -256,6 +256,23 @@ internal static class SmokeTest
             cutting.RunEditSmoke();
         });
 
+        // Catatan momen, pemain dua tim, lineup, dan klip pemain.
+        var lineup = new LineupWindow(library, match);
+        var lineupFile = Path.Combine(folder, "lineup.xlsx");
+        lineup.ExportFile(lineupFile);
+        lineup.ImportFile(lineupFile);
+        library.ImportPlayers(match.OpponentTeamId,
+            [new Player { TeamId = match.OpponentTeamId, Number = 9, Name = "Penyerang Lawan" }]);
+        var listed = new MainWindow(library, match);
+        Capture(listed, folder, "catatan", () =>
+        {
+            Wait(listed.FilmstripTask);
+            listed.RunListSmoke();
+        });
+        var players = new MainWindow(library, match);
+        players.BottomTabs.SelectedItem = players.PlayerTab;
+        Capture(players, folder, "klip-pemain");
+
         // Slow motion, zoom, dan rekaman suara (nada uji sebagai pengganti mikrofon).
         var tone = Path.Combine(folder, "suara.wav");
         using (var ffmpeg = System.Diagnostics.Process.Start(Ffmpeg.Find(),

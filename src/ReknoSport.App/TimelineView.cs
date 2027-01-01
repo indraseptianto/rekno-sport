@@ -60,6 +60,13 @@ public sealed class TimelineView : FrameworkElement
 
     /// <summary>Format data seret-lepas untuk nama kode.</summary>
     public const string CodeFormat = "ReknoSport.Code";
+    public const string PlayerFormat = "ReknoSport.Player";
+
+    private Dictionary<Guid, int> _numbers = [];
+    public IEnumerable<Player> Players
+    {
+        set { _numbers = value.ToDictionary(p => p.Id, p => p.Number); InvalidateVisual(); }
+    }
 
     private (string Code, long Ms)? _ghost;
     private double? _hover;
@@ -75,6 +82,12 @@ public sealed class TimelineView : FrameworkElement
     public event Action<long>? PasteRequested;
     public event Action<Guid>? NoteRequested;
     public event Action<long>? SplitRequested;
+    public event Action<Guid, long>? SplitClipRequested;
+    /// <summary>Catatan momen pada waktu itu; Id terisi bila mengubah yang sudah ada.</summary>
+    public event Action<long, Guid?>? MomentNoteRequested;
+    public event Action<Guid>? MomentNoteRemoved;
+    /// <summary>Pemain dijatuhkan ke sebuah klip.</summary>
+    public event Action<Guid, Guid>? PlayerDropped;
     public event Action<long, long>? FreezeRequested;
     public event Action<long>? RemovePieceRequested;
     public event Action<long>? RestorePieceRequested;
@@ -155,17 +168,20 @@ public sealed class TimelineView : FrameworkElement
         InvalidateVisual();
     }
 
-    public double XOf(long ms) => LabelWidth + ms * Scale;
+    // Sumbu timeline memakai waktu sesudah bagian terhapus dibuang, seperti di editor video.
+    public double XOf(long ms) => LabelWidth + _edit.ToTimeline(ms) * Scale;
 
     protected override Size MeasureOverride(Size availableSize) =>
         new(0, Ruler + Strip + Math.Max(1, _rows.Count) * RowHeight + 6);
 
-    private double Scale => Math.Max(1, ActualWidth - LabelWidth - 12) / _durationMs;
-    private long Ms(double x) => (long)Math.Clamp((x - LabelWidth) / Scale, 0, _durationMs);
+    private long ShownMs => Math.Max(1, _edit.ToTimeline(_durationMs));
+    private double Scale => Math.Max(1, ActualWidth - LabelWidth - 12) / ShownMs;
+    private long ShownAt(double x) => (long)Math.Clamp((x - LabelWidth) / Scale, 0, ShownMs);
+    private long Ms(double x) => Math.Min(_durationMs, _edit.FromTimeline(ShownAt(x)));
 
     private Rect Bounds(string code, long startMs, long endMs) =>
         new(XOf(startMs), Ruler + Strip + _rows.IndexOf(code) * RowHeight + 3,
-            Math.Max(4, (endMs - startMs) * Scale), RowHeight - 6);
+            Math.Max(4, XOf(endMs) - XOf(startMs)), RowHeight - 6);
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -187,9 +203,9 @@ public sealed class TimelineView : FrameworkElement
         var steps = new long[] { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800 };
         var step = steps.FirstOrDefault(s => s * 1000 * Scale >= 70, 3600) * 1000;
         var minor = step / 5.0;
-        for (var i = (long)(Ms(left) / minor); i * minor <= Math.Min(_durationMs, Ms(right)); i++)
+        for (var i = (long)(ShownAt(left) / minor); i * minor <= ShownAt(right); i++)
         {
-            var x = XOf((long)(i * minor));
+            var x = LabelWidth + i * minor * Scale;
             var major = i % 5 == 0;
             dc.DrawRectangle(Edge, null, new Rect(x, Ruler - (major ? 9 : 4), 1, major ? 9 : 4));
             if (!major) continue;
@@ -204,11 +220,13 @@ public sealed class TimelineView : FrameworkElement
         {
             var (start, end) = _drag?.Id == e.Id ? _preview : (e.StartMs, e.EndMs);
             var bounds = Bounds(e.Code, start, end);
-            if (bounds.Right < left || bounds.Left > right) continue;
+            // Klip di bagian video yang sudah dihapus tidak digambar.
+            if (_edit.IsGone(start, end) || bounds.Right < left || bounds.Left > right) continue;
             dc.DrawRoundedRectangle(_colors.GetValueOrDefault(e.Code, Brushes.Gray), null, bounds, 4, 4);
             if (bounds.Width > 70)
             {
-                var label = Text($"{e.Code} {(end - start) / 1000.0:0.0}s", 11, Brushes.White);
+                var who = string.Join(" ", e.PlayerIds.Where(_numbers.ContainsKey).Select(id => $"#{_numbers[id]}"));
+                var label = Text($"{who} {e.Code} {(end - start) / 1000.0:0.0}s".TrimStart(), 11, Brushes.White);
                 label.MaxTextWidth = bounds.Width - 2 * Grip;
                 label.MaxLineCount = 1;
                 label.Trimming = TextTrimming.CharacterEllipsis;
@@ -226,7 +244,7 @@ public sealed class TimelineView : FrameworkElement
                 dc.DrawGeometry(Brushes.White, new Pen(Ink, 0.75), fold);
             }
             // Penanda momen yang bergambar.
-            foreach (var scene in e.Drawings.Where(s => s.TimeMs >= start && s.TimeMs <= end))
+            foreach (var scene in e.Drawings.Where(s => s.TimeMs >= start && s.TimeMs <= end && _edit.RemovedAt(s.TimeMs) is null))
             {
                 var x = XOf(scene.TimeMs);
                 var y = bounds.Bottom - 1;
@@ -268,14 +286,14 @@ public sealed class TimelineView : FrameworkElement
         if (_hover is { } hover && !IsDragging && _ghost is null)
         {
             dc.DrawRectangle(Muted, null, new Rect(hover - 0.5, Ruler, 1, Math.Max(0, ActualHeight - Ruler)));
-            var at = Text(Clock(Ms(hover)), 11, Muted, "Bahnschrift");
+            var at = Text(Clock(ShownAt(hover)), 11, Muted, "Bahnschrift");
             dc.DrawRectangle(Ink, null, new Rect(hover + 3, Ruler + Strip - 4, at.Width + 6, at.Height));
             dc.DrawText(at, new Point(hover + 6, Ruler + Strip - 4));
         }
 
         var head = XOf(Math.Min(_positionMs, _durationMs));
         dc.DrawRectangle(Brushes.White, null, new Rect(head - 1, 8, 2, Math.Max(0, ActualHeight - 8)));
-        var time = Text(Clock(_positionMs), 11, Ink, "Bahnschrift");
+        var time = Text(Clock(_edit.ToTimeline(_positionMs)), 11, Ink, "Bahnschrift");
         // Di ujung kiri, label tidak boleh tertutup kolom nama jalur.
         var flag = new Rect(Math.Max(_offset + LabelWidth, head - time.Width / 2 - 5), 0, time.Width + 10, 17);
         dc.DrawRoundedRectangle(Accent, null, flag, 4, 4);
@@ -336,25 +354,18 @@ public sealed class TimelineView : FrameworkElement
         DrawingContext dc, Func<string, double, Brush, string, FormattedText> text, double left, double right)
     {
         var (top, height) = (Ruler + 2.0, Strip - 6);
+        // Bagian terhapus tidak memakan tempat; garis merah menandai sambungannya.
         foreach (var removed in _edit.Removed)
-        {
-            var area = new Rect(XOf(removed.StartMs), top, Math.Max(1, (removed.EndMs - removed.StartMs) * Scale), height);
-            dc.DrawRectangle(Cut, null, area);
-            // Seluruh tinggi timeline diredupkan tipis agar jelas bagian itu tidak ikut.
-            dc.PushOpacity(0.55);
-            dc.DrawRectangle(Cut, null, new Rect(area.Left, Ruler + Strip, area.Width, Math.Max(0, ActualHeight - Ruler - Strip)));
-            dc.Pop();
-            dc.DrawRectangle(Danger, null, new Rect(area.Left, top + height - 3, area.Width, 3));
-            if (area.Width > 56) dc.DrawText(text("Dibuang", 11, Muted, "Segoe UI"), new Point(area.Left + 6, top + 10));
-        }
+            dc.DrawRectangle(Danger, null, new Rect(XOf(removed.StartMs) - 1, top - 2, 2, height + 4));
         foreach (var speed in _edit.Speeds)
         {
-            var area = new Rect(XOf(speed.StartMs), top, Math.Max(1, (speed.EndMs - speed.StartMs) * Scale), 4);
+            if (_edit.IsGone(speed.StartMs, speed.EndMs)) continue;
+            var area = new Rect(XOf(speed.StartMs), top, Math.Max(1, XOf(speed.EndMs) - XOf(speed.StartMs)), 4);
             dc.DrawRectangle(Slow, null, area);
             dc.DrawRectangle(Slow, null, new Rect(area.Left + 2, top + 4, 34, 15));
             dc.DrawText(text($"{speed.Factor:0.##}x", 10, Ink, "Segoe UI"), new Point(area.Left + 5, top + 4));
         }
-        foreach (var key in _edit.Zooms)
+        foreach (var key in _edit.Zooms.Where(k => _edit.RemovedAt(k.AtMs) is null))
         {
             var x = XOf(key.AtMs);
             var y = top + height / 2 + 1;
@@ -366,18 +377,26 @@ public sealed class TimelineView : FrameworkElement
             }
             dc.DrawGeometry(key.Scale > 1 ? Accent : Brushes.White, new Pen(Ink, 1), diamond);
         }
-        foreach (var voice in _edit.Voiceovers)
+        foreach (var voice in _edit.Voiceovers.Where(v => _edit.RemovedAt(v.AtMs) is null))
         {
             var badge = VoiceBadge(voice);
             dc.DrawRoundedRectangle(Voice, null, badge, 3, 3);
             dc.DrawText(text($"Suara {voice.LengthMs / 1000}s", 10, Ink, "Segoe UI"), new Point(badge.Left + 4, badge.Top));
         }
-        foreach (var split in _edit.Splits)
+        // Sambungan bekas potongan terhapus tetap bergaris merah.
+        foreach (var split in _edit.Splits.Where(c => _edit.RemovedAt(c) is null && _edit.Removed.All(r => r.EndMs != c)))
             dc.DrawRectangle(Brushes.White, new Pen(Ink, 1), new Rect(XOf(split) - 1.5, top - 1, 3, height + 2));
-        if (_piece is { } piece)
+        if (_piece is { } piece && !_edit.IsGone(piece.StartMs, piece.EndMs))
             dc.DrawRoundedRectangle(null, new Pen(Accent, 2),
-                new Rect(XOf(piece.StartMs), top, Math.Max(2, (piece.EndMs - piece.StartMs) * Scale), height), 3, 3);
-        foreach (var freeze in _edit.Freezes)
+                new Rect(XOf(piece.StartMs), top, Math.Max(2, XOf(piece.EndMs) - XOf(piece.StartMs)), height), 3, 3);
+        // Bendera kecil untuk catatan momen.
+        foreach (var note in _edit.Notes.Where(n => _edit.RemovedAt(n.AtMs) is null))
+        {
+            var x = XOf(note.AtMs);
+            dc.DrawRectangle(Brushes.White, null, new Rect(x - 1, top, 2, 16));
+            dc.DrawRectangle(Accent, new Pen(Ink, 0.75), new Rect(x + 1, top, 11, 9));
+        }
+        foreach (var freeze in _edit.Freezes.Where(f => _edit.RemovedAt(f.AtMs) is null))
         {
             var x = XOf(freeze.AtMs);
             if (x < left - 60 || x > right + 60) continue;
@@ -396,13 +415,19 @@ public sealed class TimelineView : FrameworkElement
 
     private Rect FreezeBadge(Freeze freeze) => new(XOf(freeze.AtMs), Ruler + Strip / 2 - 6, 54, 19);
 
-    private Freeze? HitFreeze(Point point) => _edit.Freezes.LastOrDefault(f => FreezeBadge(f).Contains(point));
+    private Freeze? HitFreeze(Point point) => _edit.Freezes.LastOrDefault(f =>
+        _edit.RemovedAt(f.AtMs) is null && FreezeBadge(f).Contains(point));
+
+    private MomentNote? HitNote(Point point) => _edit.Notes.LastOrDefault(n =>
+        _edit.RemovedAt(n.AtMs) is null && point.Y >= Ruler + 2 && point.Y <= Ruler + 18 &&
+        point.X >= XOf(n.AtMs) - 3 && point.X <= XOf(n.AtMs) + 13);
 
     // Klip teratas yang kena; klip terpilih menang dan pegangannya ikut dihitung.
     private (MatchEvent Event, ClipDragMode Mode)? HitClip(Point point)
     {
         foreach (var e in _events.Reverse().OrderByDescending(x => x.Id == _selected))
         {
+            if (_edit.IsGone(e.StartMs, e.EndMs)) continue;
             var bounds = Bounds(e.Code, e.StartMs, e.EndMs);
             var reach = e.Id == _selected ? Grip : 2;
             if (point.Y < bounds.Top - 2 || point.Y > bounds.Bottom + 2
@@ -427,14 +452,19 @@ public sealed class TimelineView : FrameworkElement
             FreezeClicked?.Invoke(freeze.AtMs);
             return;
         }
-        if (_edit.Voiceovers.LastOrDefault(v => VoiceBadge(v).Contains(point)) is { } voice)
+        if (HitNote(point) is { } flag)
+        {
+            SeekRequested?.Invoke(flag.AtMs);
+            return;
+        }
+        if (_edit.Voiceovers.LastOrDefault(v => _edit.RemovedAt(v.AtMs) is null && VoiceBadge(v).Contains(point)) is { } voice)
         {
             SeekRequested?.Invoke(voice.AtMs);
             VoiceClicked?.Invoke(voice.Id);
             return;
         }
         if (Math.Abs(point.Y - (Ruler + 2 + (Strip - 6) / 2 + 1)) <= 8 &&
-            _edit.Zooms.FirstOrDefault(k => Math.Abs(point.X - XOf(k.AtMs)) <= 7) is { } key)
+            _edit.Zooms.FirstOrDefault(k => _edit.RemovedAt(k.AtMs) is null && Math.Abs(point.X - XOf(k.AtMs)) <= 7) is { } key)
         {
             SeekRequested?.Invoke(key.AtMs);
             ZoomClicked?.Invoke(key.AtMs);
@@ -492,7 +522,10 @@ public sealed class TimelineView : FrameworkElement
             _moved = true;
             var snaps = _events.Where(x => x.Id != clip.Id).SelectMany(x => new[] { x.StartMs, x.EndMs })
                 .Append(_anchorMs).ToList();
-            _preview = ClipDrag.Apply(clip.StartMs, clip.EndMs, _mode, (long)((point.X - _origin) / Scale),
+            // Jarak seret diukur di timeline, lalu diubah ke waktu video asli.
+            var edge = _mode == ClipDragMode.End ? clip.EndMs : clip.StartMs;
+            var moved = _edit.FromTimeline(Math.Max(0, _edit.ToTimeline(edge) + (long)((point.X - _origin) / Scale)));
+            _preview = ClipDrag.Apply(clip.StartMs, clip.EndMs, _mode, moved - edge,
                 _durationMs, snaps, (long)(SnapPixels / Scale));
             // Pratinjau frame di ujung yang sedang diubah.
             SeekRequested?.Invoke(_mode == ClipDragMode.End ? _preview.End : _preview.Start);
@@ -501,7 +534,7 @@ public sealed class TimelineView : FrameworkElement
         else
         {
             // Catatan klip muncul saat kursor di atasnya.
-            var note = point.Y >= Ruler + Strip ? HitClip(point)?.Event.Note : null;
+            var note = point.Y >= Ruler + Strip ? HitClip(point)?.Event.Note : HitNote(point)?.Text;
             var tip = string.IsNullOrEmpty(note) ? null : note;
             if (!Equals(ToolTip, tip)) ToolTip = tip;
             var mode = point.Y >= Ruler + Strip && point.X > _offset + LabelWidth ? HitClip(point)?.Mode : null;
@@ -564,6 +597,8 @@ public sealed class TimelineView : FrameworkElement
             Selected?.Invoke(clip.Id);
             InvalidateVisual();
             Add(menu, "Salin", () => CopyRequested?.Invoke(clip.Id), "Ctrl+C");
+            if (ms > clip.StartMs && ms < clip.EndMs)
+                Add(menu, "Potong klip di sini", () => SplitClipRequested?.Invoke(clip.Id, ms));
         }
         if (!onLabel)
             Add(menu, "Tempel di sini", () => PasteRequested?.Invoke(ms), "Ctrl+V").IsEnabled = CanPaste;
@@ -587,14 +622,29 @@ public sealed class TimelineView : FrameworkElement
         menu.Items.Add(hold);
         foreach (var seconds in new[] { 2, 3, 5, 10, 15, 30 })
             Add(hold, $"{seconds} detik", () => FreezeRequested?.Invoke(ms, seconds * 1000L));
-        if (_edit.RemovedAt(ms) is not null) Add(menu, "Kembalikan bagian ini", () => RestorePieceRequested?.Invoke(ms));
-        else if (!_edit.IsEmpty) Add(menu, "Buang bagian ini", () => RemovePieceRequested?.Invoke(ms));
+        // Klik dekat garis merah: kembalikan potongan yang dihapus di situ.
+        if (_edit.Removed.FirstOrDefault(r => Math.Abs(point.X - XOf(r.StartMs)) <= 8) is { } seam)
+            Add(menu, "Kembalikan bagian yang dihapus", () => RestorePieceRequested?.Invoke(seam.StartMs));
+        if (_edit.Splits.Count > 0)
+            Add(menu, "Hapus bagian video ini", () => RemovePieceRequested?.Invoke(ms), "Delete");
+        menu.Items.Add(new Separator());
+        if (HitNote(point) is { } flag)
+        {
+            Add(menu, "Ubah catatan momen…", () => MomentNoteRequested?.Invoke(flag.AtMs, flag.Id));
+            Add(menu, "Hapus catatan momen", () => MomentNoteRemoved?.Invoke(flag.Id));
+        }
+        else Add(menu, "Tambah catatan momen…", () => MomentNoteRequested?.Invoke(ms, null));
         return menu;
     }
 
     protected override void OnDragOver(DragEventArgs e)
     {
         e.Handled = true;
+        if (e.Data.GetData(PlayerFormat) is Guid)
+        {
+            e.Effects = HitClip(e.GetPosition(this)) is null ? DragDropEffects.None : DragDropEffects.Link;
+            return;
+        }
         if (e.Data.GetData(CodeFormat) is not string code)
         {
             e.Effects = DragDropEffects.None;
@@ -616,6 +666,8 @@ public sealed class TimelineView : FrameworkElement
         e.Handled = true;
         _ghost = null;
         InvalidateVisual();
+        if (e.Data.GetData(PlayerFormat) is Guid player && HitClip(e.GetPosition(this)) is { } hit)
+            PlayerDropped?.Invoke(hit.Event.Id, player);
         if (e.Data.GetData(CodeFormat) is string code) CodeDropped?.Invoke(code, DropTime(e.GetPosition(this).X));
     }
 

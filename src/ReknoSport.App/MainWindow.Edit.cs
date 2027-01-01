@@ -39,6 +39,16 @@ public partial class MainWindow
         Timeline.FreezeRequested += FreezeAt;
         Timeline.RemovePieceRequested += RemovePiece;
         Timeline.RestorePieceRequested += RestorePiece;
+        Timeline.SplitClipRequested += SplitClip;
+        Timeline.MomentNoteRequested += EditMomentNote;
+        Timeline.MomentNoteRemoved += RemoveMomentNote;
+        Timeline.PlayerDropped += (clip, player) =>
+        {
+            if (_session.Events.FirstOrDefault(e => e.Id == clip) is not { } target) return;
+            if (!target.PlayerIds.Contains(player)) _session.TogglePlayer(clip, player);
+            Persist();
+            SelectEvent(clip);
+        };
         Timeline.VideoClicked += ms =>
         {
             ClearClipSelection();
@@ -80,15 +90,6 @@ public partial class MainWindow
         Timeline.Select(null);
     }
 
-    /// <summary>Klip terpilih yang sedang dilewati garis; null berarti perintah berlaku ke video.</summary>
-    private MatchEvent? ClipUnderPlayhead()
-    {
-        if (EventList.SelectedItem is not EventItem item) return null;
-        var now = NowMs;
-        return _session.Events.FirstOrDefault(e =>
-            e.Id == item.Id && e.VideoId == _video?.Id && now > e.StartMs && now < e.EndMs);
-    }
-
     private void OnToolUndo(object sender, RoutedEventArgs e) => UndoRedo(false);
     private void OnToolRedo(object sender, RoutedEventArgs e) => UndoRedo(true);
     private void OnToolSplit(object sender, RoutedEventArgs e) => SplitHere();
@@ -99,6 +100,12 @@ public partial class MainWindow
 
     private void OnToolDelete(object sender, RoutedEventArgs e)
     {
+        if (!DeleteSelection()) StatusText.Text = "Pilih dulu klip, bagian di strip video, atau frame beku.";
+    }
+
+    /// <summary>Menghapus yang dipilih: klip, frame beku, atau bagian video.</summary>
+    private bool DeleteSelection()
+    {
         if (EventList.SelectedItem is EventItem item) DeleteClips([item.Id]);
         else if (_selectedFreeze is { } at)
         {
@@ -106,42 +113,34 @@ public partial class MainWindow
             SaveEdit(_edit.RemoveFreeze(at), "Frame beku dihapus.");
         }
         else if (_piece is { } piece) RemovePiece(piece.StartMs);
-        else StatusText.Text = "Pilih dulu klip, bagian di strip video, atau frame beku.";
+        else return false;
+        return true;
     }
 
-    private void SplitHere()
+    // Potong selalu memotong video; klip dipotong lewat klik kanan pada klipnya.
+    private void SplitHere() => SplitAt(NowMs);
+
+    private void SplitClip(Guid id, long ms)
     {
-        if (ClipUnderPlayhead() is not { } clip)
-        {
-            SplitAt(NowMs);
-            return;
-        }
-        if (!_session.Split(clip.Id, NowMs))
+        if (!_session.Split(id, ms))
         {
             StatusText.Text = "Terlalu dekat ujung klip.";
             return;
         }
         Persist();
-        StatusText.Text = $"Klip {clip.Code} dipotong jadi dua.";
+        StatusText.Text = "Klip dipotong jadi dua.";
     }
 
     private void Trim(bool left)
     {
+        if (_video is null) return;
         var now = NowMs;
         var side = left ? "kiri" : "kanan";
-        if (ClipUnderPlayhead() is { } clip)
-        {
-            _session.AdjustTimes(clip.Id, left ? now - clip.StartMs : 0, left ? 0 : now - clip.EndMs);
-            Persist();
-            StatusText.Text = $"Bagian {side} klip {clip.Code} dibuang.";
-            return;
-        }
-        if (_video is null) return;
         var split = _edit.Split(now, DurationMs);
         var at = left ? now - 1 : now;
         var piece = split.Pieces(DurationMs).LastOrDefault(p => at >= p.StartMs);
-        // Garis harus berada tepat di batas potongan yang akan dibuang.
-        if (piece is null || (left ? piece.EndMs != now : piece.StartMs != now))
+        // Garis harus berada tepat di batas potongan yang akan dihapus.
+        if (piece is null || piece.Removed || (left ? piece.EndMs != now : piece.StartMs != now))
         {
             StatusText.Text = "Geser garis ke tengah video dulu.";
             return;
@@ -153,7 +152,34 @@ public partial class MainWindow
             return;
         }
         (_piece, _selectedFreeze) = (null, null);
-        SaveEdit(next, $"Video di {side} garis dibuang dari hasil. Ctrl+Z untuk mengembalikan.");
+        SaveEdit(next, $"Video di {side} garis dihapus dari timeline. Ctrl+Z untuk mengembalikan.");
+        SkipRemoved();
+    }
+
+    /// <summary>Garis tidak boleh tertinggal di bagian yang sudah dihapus.</summary>
+    private void SkipRemoved()
+    {
+        if (_edit.RemovedAt(NowMs) is not { } gap) return;
+        SeekTo(gap.EndMs < DurationMs - 100 ? gap.EndMs : Math.Max(0, gap.StartMs - 100));
+        Timeline.PositionMs = gap.EndMs < DurationMs - 100 ? gap.EndMs : Math.Max(0, gap.StartMs - 100);
+    }
+
+    // ---- Catatan momen ----
+
+    private void EditMomentNote(long ms, Guid? id)
+    {
+        if (_video is null) return;
+        var old = _edit.Notes.FirstOrDefault(n => n.Id == id);
+        PauseVideo();
+        if (AskText("Catatan momen", $"Momen {Format(old?.AtMs ?? ms)}", old?.Text ?? "") is not { } text) return;
+        SaveEdit(_edit.SetNote(new MomentNote(old?.Id ?? Guid.NewGuid(), old?.AtMs ?? ms, text)), "Catatan disimpan.");
+        BuildNotes();
+    }
+
+    private void RemoveMomentNote(Guid id)
+    {
+        SaveEdit(_edit.RemoveNote(id), "Catatan dihapus. Ctrl+Z untuk mengembalikan.");
+        BuildNotes();
     }
 
     // ---- Simpan proyek ----
@@ -225,9 +251,17 @@ public partial class MainWindow
     private void EditNote(Guid id)
     {
         if (_session.Events.FirstOrDefault(e => e.Id == id) is not { } target) return;
+        if (AskText("Catatan klip", $"{target.Code}  {Format(target.StartMs)}", target.Note) is not { } text) return;
+        _session.SetNote(id, text);
+        Persist();
+    }
+
+    /// <summary>Jendela kecil untuk menulis catatan; null bila dibatalkan.</summary>
+    private string? AskText(string title, string heading, string current)
+    {
         var box = new TextBox
         {
-            Text = target.Note, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 110,
+            Text = current, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 110,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top
         };
         var save = new Button { Content = "Simpan catatan", Style = (Style)FindResource("Primary") };
@@ -242,21 +276,19 @@ public partial class MainWindow
         var panel = new StackPanel { Margin = new Thickness(16) };
         panel.Children.Add(new TextBlock
         {
-            Text = $"{target.Code}  {Format(target.StartMs)}", Margin = new Thickness(0, 0, 0, 8)
+            Text = heading, Margin = new Thickness(0, 0, 0, 8)
         });
         panel.Children.Add(box);
         panel.Children.Add(buttons);
         var dialog = new Window
         {
-            Owner = this, Title = "Catatan klip", Width = 420, SizeToContent = SizeToContent.Height,
+            Owner = this, Title = title, Width = 420, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Style = (Style)FindResource("AppWindow"), Content = panel
         };
         save.Click += (_, _) => dialog.DialogResult = true;
         dialog.Loaded += (_, _) => { box.Focus(); box.CaretIndex = box.Text.Length; };
-        if (dialog.ShowDialog() != true) return;
-        _session.SetNote(id, box.Text);
-        Persist();
+        return dialog.ShowDialog() == true ? box.Text : null;
     }
 
     // ---- Potong dan bekukan ----
@@ -272,6 +304,7 @@ public partial class MainWindow
         Timeline.Edit = _edit;
         Timeline.SelectVideo(null, null);
         BuildEditPanel();
+        BuildNotes();
     }
 
     private void SaveEdit(VideoEdit next, string message)
@@ -334,6 +367,7 @@ public partial class MainWindow
         Timeline.Edit = _edit;
         Timeline.SelectVideo(null, null);
         BuildEditPanel();
+        BuildNotes();
         StatusText.Text = $"Editan video {done}.";
     }
 
@@ -362,8 +396,9 @@ public partial class MainWindow
             return;
         }
         var piece = next.Pieces(DurationMs).First(p => p.StartMs == ms);
+        ClearClipSelection();
         (_piece, _selectedFreeze) = (new Span(piece.StartMs, piece.EndMs), null);
-        SaveEdit(next, $"Video dipotong di {Format(ms)}. Pilih bagian di strip video.");
+        SaveEdit(next, $"Video dipotong di {Format(ms)}. Klik potongan lalu tekan Delete untuk menghapus.");
         SideTabs.SelectedItem = EditTab;
     }
 
@@ -389,13 +424,14 @@ public partial class MainWindow
             StatusText.Text = "Tidak bisa: tidak ada video yang tersisa.";
             return;
         }
-        (_piece, _selectedFreeze) = (span, null);
-        SaveEdit(next, "Bagian dibuang dari hasil. File video asli tidak diubah.");
+        (_piece, _selectedFreeze) = (null, null);
+        SaveEdit(next, "Bagian dihapus dari timeline. Ctrl+Z untuk mengembalikan.");
+        SkipRemoved();
     }
 
     private void RestorePiece(long ms)
     {
-        if (_video is null || PieceAt(ms) is not { } span) return;
+        if (_video is null || _edit.RemovedAt(ms) is not { } span) return;
         SaveEdit(_edit.Restore(span), "Bagian dikembalikan.");
     }
 
@@ -513,10 +549,10 @@ public partial class MainWindow
             var removed = _edit.RemovedAt(piece.StartMs) is not null;
             Heading("Bagian dipilih");
             EditPanel.Children.Add(Muted(
-                $"{Format(piece.StartMs)} sampai {Format(piece.EndMs)}{(removed ? ", dibuang" : "")}"));
+                $"{Format(piece.StartMs)} sampai {Format(piece.EndMs)}{(removed ? ", dihapus" : "")}"));
             var row = Row(removed
                 ? Action("Kembalikan bagian", () => RestorePiece(piece.StartMs))
-                : Action("Buang bagian ini", () => RemovePiece(piece.StartMs)));
+                : Action("Hapus bagian ini", () => RemovePiece(piece.StartMs)));
             if (_edit.Splits.Contains(piece.StartMs) && !removed && _edit.RemovedAt(piece.StartMs - 1) is null &&
                 _edit.SpeedAt(piece.StartMs) == _edit.SpeedAt(piece.StartMs - 1))
                 row.Children.Add(Action("Gabung dengan sebelumnya", () =>
@@ -544,7 +580,7 @@ public partial class MainWindow
         }
         if (_edit.Removed.Count > 0)
         {
-            Heading("Bagian dibuang");
+            Heading("Bagian dihapus");
             foreach (var span in _edit.Removed)
                 Row(Action($"Kembalikan {Format(span.StartMs)} sampai {Format(span.EndMs)}",
                     () => SaveEdit(_edit.Restore(span), "Bagian dikembalikan.")));

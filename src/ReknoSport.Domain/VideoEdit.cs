@@ -14,6 +14,9 @@ public sealed record ZoomKey(long AtMs, double Scale, double X, double Y);
 /// <summary>Rekaman suara yang mulai saat video sampai di <paramref name="AtMs"/>.</summary>
 public sealed record Voiceover(Guid Id, string File, long AtMs, long LengthMs);
 
+/// <summary>Catatan editor pada satu momen video.</summary>
+public sealed record MomentNote(Guid Id, long AtMs, string Text);
+
 /// <summary>Satu bagian video di antara dua potongan.</summary>
 public sealed record VideoPiece(long StartMs, long EndMs, bool Removed);
 
@@ -39,6 +42,39 @@ public sealed record VideoEdit
     public IReadOnlyList<SpeedSpan> Speeds { get; init; } = [];
     public IReadOnlyList<ZoomKey> Zooms { get; init; } = [];
     public IReadOnlyList<Voiceover> Voiceovers { get; init; } = [];
+
+    /// <summary>Catatan momen; tidak mengubah hasil video, jadi tidak dihitung di <see cref="IsEmpty"/>.</summary>
+    public IReadOnlyList<MomentNote> Notes { get; init; } = [];
+
+    public VideoEdit SetNote(MomentNote note) => this with
+    {
+        Notes = [.. Notes.Where(n => n.Id != note.Id)
+            .Concat(note.Text.Trim().Length > 0 ? [note with { Text = note.Text.Trim() }] : Array.Empty<MomentNote>())
+            .OrderBy(n => n.AtMs)]
+    };
+
+    public VideoEdit RemoveNote(Guid id) => this with { Notes = [.. Notes.Where(n => n.Id != id)] };
+
+    // ---- Waktu timeline: bagian yang dihapus tidak memakan tempat ----
+
+    /// <summary>Posisi di timeline untuk waktu video asli; waktu di bagian terhapus jatuh di sambungannya.</summary>
+    public long ToTimeline(long sourceMs) =>
+        sourceMs - Removed.Sum(r => Math.Clamp(sourceMs - r.StartMs, 0, r.EndMs - r.StartMs));
+
+    /// <summary>Kebalikan <see cref="ToTimeline"/>; tepat di sambungan menunjuk bagian sesudahnya.</summary>
+    public long FromTimeline(long timelineMs)
+    {
+        var source = timelineMs;
+        foreach (var removed in Removed.OrderBy(r => r.StartMs))
+        {
+            if (source < removed.StartMs) break;
+            source += removed.EndMs - removed.StartMs;
+        }
+        return source;
+    }
+
+    /// <summary>Apakah rentang ini seluruhnya sudah dihapus dari video.</summary>
+    public bool IsGone(long startMs, long endMs) => Removed.Any(r => startMs >= r.StartMs && endMs <= r.EndMs);
 
     public bool IsEmpty => Splits.Count == 0 && Removed.Count == 0 && Freezes.Count == 0 &&
                            Speeds.Count == 0 && Zooms.Count == 0 && Voiceovers.Count == 0;

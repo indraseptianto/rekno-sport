@@ -18,10 +18,10 @@ public partial class StatsWindow : Window
 {
     private const string AllCodes = "Semua kode";
 
-    private sealed record SummaryView(string Nama, int Jumlah, int Berhasil, int Gagal, string Persen, string Durasi);
-
     private readonly Library _library;
     private readonly Match _match;
+    private readonly string _our;
+    private readonly string _opponent;
     private readonly List<MatchEvent> _events;
     private readonly IReadOnlyList<CodeButton> _codes;
     private readonly List<Player> _players;
@@ -36,6 +36,11 @@ public partial class StatsWindow : Window
         _library = library;
         _match = match;
         _events = events;
+        var teams = library.Teams().ToDictionary(t => t.Id, t => t.Name);
+        _our = teams.GetValueOrDefault(match.OurTeamId, "Kita");
+        _opponent = teams.GetValueOrDefault(match.OpponentTeamId, "Lawan");
+        // Dua nama yang sama tidak boleh menghasilkan judul kolom kembar.
+        if (_opponent == _our) _opponent += " (lawan)";
         _codes = library.LoadTemplate(match.Id);
         _players = [.. library.Players(match.OurTeamId), .. library.Players(match.OpponentTeamId)];
         _periods = library.Periods(match.Id);
@@ -58,24 +63,22 @@ public partial class StatsWindow : Window
 
     private bool Showing(string panel) => _showImported.Contains(panel) && _imported.ContainsKey(panel);
 
+    private List<StatTable> SummaryTables() =>
+        TeamTables.Summary(_events, _players, _match.OpponentTeamId, _our, _opponent);
+
     private void ShowSummary()
     {
-        if (Showing(StatPanels.Summary))
-        {
-            PossessionText.Text = "";
-            foreach (var (grid, name) in new[] { (CodeGrid, "Kode"), (PlayerGrid, "Pemain") })
-                FillImported(grid, _imported[StatPanels.Summary].FirstOrDefault(t => t.Name == name));
-            return;
-        }
+        var imported = Showing(StatPanels.Summary);
+        var tables = imported ? _imported[StatPanels.Summary] : SummaryTables();
         var possession = Statistics.Possession(_events, _codes);
-        PossessionText.Text = possession.Count == 0
+        PossessionText.Text = imported || possession.Count == 0
             ? ""
             : "Penguasaan: " + string.Join("   ", possession.Select(p => $"{p.Name} {p.Percent:0}%"));
-        Fill(CodeGrid, "Kode", Statistics.ByCode(_events));
-        Fill(PlayerGrid, "Pemain", Statistics.ByPlayer(_events, _players));
+        foreach (var (grid, name) in new[] { (CodeGrid, "Kode"), (PlayerGrid, "Pemain") })
+            FillTable(grid, tables.FirstOrDefault(t => t.Name == name));
     }
 
-    private static void FillImported(DataGrid grid, StatTable? table)
+    private static void FillTable(DataGrid grid, StatTable? table)
     {
         grid.ItemsSource = null;
         grid.Columns.Clear();
@@ -83,37 +86,19 @@ public partial class StatsWindow : Window
         for (var i = 0; i < table.Headers.Count; i++)
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header = table.Headers[i],
+                // "Tim: kolom" ditulis dua baris agar muat.
+                Header = table.Headers[i].Replace(": ", "\n"),
                 Binding = new Binding($"[{i}]"),
-                Width = i == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 90
+                Width = i == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 100,
+                MinWidth = i == 0 ? 130 : 0
             });
         grid.ItemsSource = table.Rows;
     }
 
-    private static void Fill(DataGrid grid, string first, List<SummaryRow> rows)
-    {
-        grid.ItemsSource = null;
-        grid.Columns.Clear();
-        foreach (var (header, property) in new[]
-                 {
-                     (first, "Nama"), ("Jumlah", "Jumlah"), ("Berhasil", "Berhasil"), ("Gagal", "Gagal"),
-                     ("% Berhasil", "Persen"), ("Durasi", "Durasi")
-                 })
-            grid.Columns.Add(new DataGridTextColumn
-            {
-                Header = header,
-                Binding = new Binding(property),
-                Width = property == "Nama" ? new DataGridLength(1, DataGridLengthUnitType.Star) : 90
-            });
-        grid.ItemsSource = rows.Select(r => new SummaryView(r.Name, r.Count, r.Success, r.Fail,
-            r.SuccessPercent is { } p ? $"{p:0}%" : "-",
-            $"{r.DurationMs / 60000:00}:{r.DurationMs / 1000 % 60:00}")).ToList();
-    }
-
     private void OnColumnsChanged(object sender, SelectionChangedEventArgs e) => BuildMatrix();
 
-    private Domain.Matrix CurrentMatrix() =>
-        Statistics.BuildMatrix(_events, (MatrixColumns)ColumnsBox.SelectedItem, _players, _periods);
+    private Domain.Matrix CurrentMatrix() => TeamTables.BuildMatrix(
+        _events, (MatrixColumns)ColumnsBox.SelectedItem, _players, _periods, _our, _opponent);
 
     private void BuildMatrix()
     {
@@ -139,7 +124,7 @@ public partial class StatsWindow : Window
         }
 
         for (var c = 0; c < matrix.Columns.Count; c++)
-            Add(new TextBlock { Text = matrix.Columns[c], Margin = new Thickness(8, 2, 8, 4), FontWeight = FontWeights.Bold }, 0, c + 1);
+            Add(new TextBlock { Text = matrix.Columns[c].Replace(": ", "\n"), TextAlignment = TextAlignment.Center, Margin = new Thickness(8, 2, 8, 4), FontWeight = FontWeights.Bold }, 0, c + 1);
         for (var r = 0; r < matrix.Rows.Count; r++)
         {
             Add(new TextBlock { Text = matrix.Rows[r], Margin = new Thickness(2, 4, 12, 4) }, r + 1, 0);
@@ -180,7 +165,14 @@ public partial class StatsWindow : Window
     private void ShowMap()
     {
         if (MapModeBox.SelectedItem is not PitchMapMode mode || MapCodeBox.SelectedItem is not string code) return;
-        Map.Show(MapEvents().Where(x => code == AllCodes || x.Code == code).ToList(), _codes, mode);
+        var events = MapEvents().Where(x => code == AllCodes || x.Code == code).ToList();
+        // Data impor boleh mengisi kolom Tim dengan nama tim.
+        bool Opponent(MatchEvent e) => TeamTables.IsOpponent(e.Team) ||
+            e.Team.Equals(_opponent, StringComparison.OrdinalIgnoreCase);
+        OurMapTitle.Text = _our;
+        TheirMapTitle.Text = _opponent;
+        Map.Show(events.Where(e => !Opponent(e)).ToList(), _codes, mode);
+        TheirMap.Show(events.Where(Opponent).ToList(), _codes, mode);
     }
 
     // ---- Impor, ekspor, template per panel ----
@@ -267,8 +259,7 @@ public partial class StatsWindow : Window
     internal void ExportPanel(string panel, string path) => StatSheet.Save(
         Showing(panel) ? _imported[panel]
         : panel == StatPanels.Matrix ? [StatPanels.FromMatrix(CurrentMatrix())]
-        : panel == StatPanels.Summary
-            ? StatPanels.FromSummary(Statistics.ByCode(_events), Statistics.ByPlayer(_events, _players))
+        : panel == StatPanels.Summary ? SummaryTables()
             : [StatPanels.FromEvents(_events)], path);
 
     internal void SaveTemplate(string panel, string path)
@@ -279,21 +270,27 @@ public partial class StatsWindow : Window
         string help;
         if (panel == StatPanels.Matrix)
         {
-            string[] headers = ["Kode", "Babak 1", "Babak 2", "Total"];
-            tables = [new(panel, [.. headers], [.. names.Select(n => Blank(n, headers.Length))])];
-            help = "Isi angka per kode. Judul kolom boleh diganti atau ditambah. Kolom pertama tetap Kode.";
+            var headers = TeamTables.MatrixTemplateHeaders(_our, _opponent);
+            tables = [new(panel, headers, [.. names.Select(n => Blank(n, headers.Count))])];
+            help = $"Isi angka per kode untuk {_our} dan {_opponent}. Kolom pertama tetap Kode.";
         }
         else if (panel == StatPanels.Summary)
         {
-            tables = StatPanels.FromSummary([], []);
+            tables = TeamTables.Summary([], _players, _match.OpponentTeamId, _our, _opponent);
             tables[0].Rows.AddRange(names.Select(n => Blank(n, tables[0].Headers.Count)));
-            tables[1].Rows.AddRange(_players.Select(p => Blank($"{p.Number} {p.Name}", tables[1].Headers.Count)));
-            help = "Isi angka per kode dan per pemain. Baris yang tidak dipakai boleh dihapus.";
+            tables[1].Rows.AddRange(_players.Select(p =>
+            {
+                var row = Blank($"{p.Number} {p.Name}", tables[1].Headers.Count);
+                row[1] = p.TeamId == _match.OpponentTeamId ? _opponent : _our;
+                return row;
+            }));
+            help = "Isi angka per kode (kolom tiap tim) dan per pemain. Baris yang tidak dipakai boleh dihapus.";
         }
         else
         {
             tables = [StatPanels.FromEvents([])];
-            help = "Satu baris per titik. X: 0 (gawang sendiri) sampai 1 (gawang lawan). " +
+            tables[0].Rows.AddRange(new[] { _our, _opponent }.Select(t => new List<string> { "", t, "", "", "", "" }));
+            help = $"Satu baris per titik. Tim: {_our} atau {_opponent}. X: 0 (kiri) sampai 1 (kanan). " +
                    "Y: 0 (atas) sampai 1 (bawah). X akhir dan Y akhir hanya untuk umpan atau tembakan.";
         }
         StatSheet.Save(tables, path, help);
