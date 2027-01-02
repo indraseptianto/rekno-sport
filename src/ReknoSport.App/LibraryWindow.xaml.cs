@@ -58,6 +58,9 @@ public partial class LibraryWindow : Window
         UpdateBar.Visibility = Visibility.Visible;
     }
 
+    private async void OnCheckUpdate(object sender, RoutedEventArgs e) =>
+        await Updates.CheckAndInstallAsync(this, text => StatusText.Text = text);
+
     private async void OnUpdate(object sender, RoutedEventArgs e)
     {
         if (_updater is null || _update is null) return;

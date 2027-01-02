@@ -18,7 +18,7 @@ public static class StatPanels
     public static StatTable FromMatrix(Domain.Matrix matrix) => new(
         Matrix, ["Kode", .. matrix.Columns],
         [.. matrix.Rows.Select(r => new List<string>(
-            [r, .. matrix.Columns.Select(c => matrix.Cells.TryGetValue((r, c), out var e) ? Text(e.Count) : "")]))]);
+            [r, .. matrix.Columns.Select(c => matrix.Cells.TryGetValue((r, c), out var e) ? Text(e.Count) : "0")]))]);
 
     public static List<StatTable> FromSummary(IEnumerable<SummaryRow> codes, IEnumerable<SummaryRow> players)
     {

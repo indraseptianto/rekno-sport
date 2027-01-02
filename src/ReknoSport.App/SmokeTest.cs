@@ -294,11 +294,42 @@ internal static class SmokeTest
         library.SaveEvents(match.Id, [.. aimed.Select((x, i) => aim < aims.Length && i % 2 == 0
             ? x with { GoalPoint = aims[aim++], Code = aim % 3 == 0 ? "Gol" : "Tembakan" } : x)]);
         var goals = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
-        goals.Tabs.SelectedIndex = 3;
+        goals.Tabs.SelectedIndex = 4;
         Capture(goals, folder, "statistik-gawang");
         var shooting = new MainWindow(library, match);
         shooting.SideTabs.SelectedIndex = 1;
         Capture(shooting, folder, "arah-tembakan", shooting.ShowFirstEventDetail);
+
+        // Edit tabel: simpan lalu dimuat sebagai hasil edit.
+        var tableEdit = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
+        Capture(tableEdit, folder, "statistik-edit", () => tableEdit.StartEdit(StatPanels.Matrix));
+        var tableSave = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
+        Capture(tableSave, folder, "statistik-edit-ringkasan", () =>
+        {
+            tableSave.Tabs.SelectedIndex = 1;
+            tableSave.StartEdit(StatPanels.Summary);
+            tableSave.SaveEdit(StatPanels.Summary);
+            if (!library.LoadStats(match.Id).ContainsKey(StatPanels.Summary))
+                throw new InvalidOperationException("Hasil edit tidak tersimpan.");
+            tableSave.StartEdit(StatPanels.Summary);
+        });
+
+        // Pass map: gambar, ekspor, template, dan impor kembali.
+        var passing = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
+        passing.Tabs.SelectedIndex = 3;
+        Capture(passing, folder, "pass-map", () =>
+        {
+            foreach (var (a, b, c, d) in new[] { (0.2, 0.3, 0.45, 0.2), (0.45, 0.2, 0.6, 0.65), (0.5, 0.8, 0.88, 0.5) })
+            {
+                passing.Passes.Pick(new PitchPoint(a, b));
+                passing.Passes.Pick(new PitchPoint(c, d));
+            }
+            var sheet = Path.Combine(folder, "operan.xlsx");
+            passing.Passes.Export(sheet);
+            passing.Passes.SaveTemplate(Path.Combine(folder, "template-operan.json"));
+            if (passing.Passes.Import(sheet) != 0 || passing.Passes.Count != 3)
+                throw new InvalidOperationException("Impor pass map menggandakan atau menghilangkan operan.");
+        });
 
         // Perbandingan: dua pertandingan tambahan berisi tag.
         foreach (var (day, rival, count) in new[] { (6, "Latihan United", 4), (13, "Garuda Muda", 7) })

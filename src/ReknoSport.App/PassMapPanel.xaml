@@ -1,0 +1,46 @@
+<UserControl x:Class="ReknoSport.App.PassMapPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ReknoSport.App">
+  <DockPanel Margin="6">
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <Button Content="Impor" Click="OnImport" Margin="0,0,6,0" ToolTip="Menambahkan operan dari Excel atau JSON"/>
+      <Button Content="Ekspor" Click="OnExport" Margin="0,0,6,0" ToolTip="Operan yang sedang tampil"/>
+      <Button Content="Template" Click="OnTemplate" Margin="0,0,6,0"/>
+      <Button Content="Ambil dari tag" Click="OnFromTags" Margin="0,0,6,0"
+              ToolTip="Event yang punya titik awal dan tujuan di tab Detail"/>
+      <Button Content="Simpan gambar" Click="OnPicture" Margin="0,0,6,0"/>
+      <Button Content="Hapus yang tampil" Click="OnClear"/>
+    </WrapPanel>
+    <DockPanel DockPanel.Dock="Right" Width="270" Margin="12,0,0,0">
+      <StackPanel DockPanel.Dock="Top">
+        <TextBlock Text="Tim" Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
+        <ComboBox x:Name="TeamBox" SelectionChanged="OnTeamChanged"/>
+        <TextBlock Text="Pemain" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
+        <ComboBox x:Name="PlayerBox" SelectionChanged="OnFilterChanged"/>
+        <TextBox x:Name="NameBox" Margin="0,4,0,0" KeyDown="OnNewName"
+                 ToolTip="Pemain belum ada di lineup? Ketik namanya lalu tekan Enter."/>
+        <TextBlock Text="Hasil operan baru" Style="{StaticResource MutedText}" Margin="0,6,0,2"/>
+        <ComboBox x:Name="ResultBox"/>
+        <TextBlock x:Name="HintText" TextWrapping="Wrap" Margin="0,8,0,8"/>
+      </StackPanel>
+      <StackPanel x:Name="SelectedPanel" DockPanel.Dock="Bottom" Margin="0,8,0,0" IsEnabled="False">
+        <TextBlock Text="Operan terpilih" Style="{StaticResource MutedText}" Margin="0,0,0,2"/>
+        <ComboBox x:Name="EditPlayerBox" SelectionChanged="OnSelectedChanged"/>
+        <ComboBox x:Name="EditResultBox" Margin="0,4,0,0" SelectionChanged="OnSelectedChanged"/>
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+          <Button Content="Gambar ulang" Click="OnRedraw" Margin="0,0,6,0"/>
+          <Button Content="Hapus" Click="OnDelete"/>
+        </StackPanel>
+      </StackPanel>
+      <ListBox x:Name="PassList" SelectionChanged="OnListSelected"/>
+    </DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+      <TextBlock Text="&#x2501; Akurat" Foreground="#2E8BFF" Margin="0,0,14,0"/>
+      <TextBlock Text="&#x2501; Umpan kunci" Foreground="#E02BE8" Margin="0,0,14,0"/>
+      <TextBlock Text="&#x254C; Gagal" Foreground="#B4B4B8" Margin="0,0,14,0"/>
+      <TextBlock x:Name="CountText" Style="{StaticResource MutedText}"/>
+    </StackPanel>
+    <local:PassMapView x:Name="View" VerticalAlignment="Top"/>
+  </DockPanel>
+</UserControl>

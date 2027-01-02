@@ -1,4 +1,4 @@
-# Panduan uji Rekno Sport 0.15.0
+# Panduan uji Rekno Sport 0.16.0
 
 ## Pasang
 
@@ -130,3 +130,11 @@ Kirim: langkahnya, screenshot, dan `log.txt` (menu **Lainnya → Buka folder dat
 1. Buka rekaman pertandingan penuh, klik **Buat salinan ringan** di bawah video, sebelah kanan. Tunggu sampai 100%, lalu geser-geser timeline dan bandingkan dengan **Pakai file asli**. Catat lama pembuatannya.
 2. Pilih sebuah tembakan, tab **Detail**, klik arahnya di gawang (klik di luar bingkai bila melenceng). Buka **Statistik**, tab **Peta gawang**.
 3. Setelah ada minimal dua pertandingan bertag, layar awal, **Bandingkan**. Pilih baris untuk grafiknya, ganti ke **Lawan**, saring satu tim lawan, lalu **Ekspor**.
+
+## P. Edit statistik, pass map, cek pembaruan
+
+1. **Statistik**, tab **Matrix**: kedua tim tampil, kode tanpa tag bernilai 0. Klik **Edit**, ubah angka (klik dua kali di sel), **Simpan**. **Hapus edit/impor** mengembalikan hitungan dari tag. Ulangi di **Ringkasan**.
+2. Tab **Pass map**: pilih tim dan pemain, klik titik awal lalu tujuan. Klik kanan panah untuk memilih, ubah hasil, **Gambar ulang**, atau **Hapus**. Coba **Ekspor** lalu **Impor**.
+3. Menu **Lainnya**, **Cek pembaruan**.
+
+Hasil edit tabel hanya berlaku di panel Statistik dan ekspor panelnya; Laporan PDF dan XLSX tetap dihitung dari tag.

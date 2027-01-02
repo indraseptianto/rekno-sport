@@ -18,9 +18,13 @@
             <ComboBox x:Name="ColumnsBox" Width="120" SelectionChanged="OnColumnsChanged"/>
             <TextBlock Text="  Klik angka untuk memutar klipnya." VerticalAlignment="Center"/>
           </StackPanel>
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-            <Grid x:Name="MatrixGrid" HorizontalAlignment="Left" VerticalAlignment="Top"/>
-          </ScrollViewer>
+          <Grid>
+            <ScrollViewer x:Name="MatrixScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <Grid x:Name="MatrixGrid" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+            </ScrollViewer>
+            <DataGrid x:Name="MatrixEditor" Visibility="Collapsed" IsReadOnly="True" AutoGenerateColumns="False"
+                      CanUserAddRows="False" CanUserSortColumns="False"/>
+          </Grid>
         </DockPanel>
       </TabItem>
       <TabItem Header="Ringkasan">
@@ -32,8 +36,8 @@
               <RowDefinition/>
               <RowDefinition/>
             </Grid.RowDefinitions>
-            <DataGrid x:Name="CodeGrid" IsReadOnly="True" AutoGenerateColumns="False"/>
-            <DataGrid x:Name="PlayerGrid" Grid.Row="1" Margin="0,6,0,0" IsReadOnly="True" AutoGenerateColumns="False"/>
+            <DataGrid x:Name="CodeGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"/>
+            <DataGrid x:Name="PlayerGrid" Grid.Row="1" Margin="0,6,0,0" IsReadOnly="True" AutoGenerateColumns="False" CanUserAddRows="False"/>
           </Grid>
         </DockPanel>
       </TabItem>
@@ -62,6 +66,7 @@
           </Grid>
         </DockPanel>
       </TabItem>
+      <TabItem x:Name="PassTab" Header="Pass map"/>
       <TabItem Header="Peta gawang">
         <DockPanel Margin="6">
           <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
