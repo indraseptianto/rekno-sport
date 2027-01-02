@@ -26,7 +26,7 @@ public static class TeamTables
             var matrix = Statistics.BuildMatrix(
                 events.Where(e => IsOpponent(e.Team) == other).ToList(), columns, players, periods);
             // Kolom pemain tetap per tim: pemain lawan tidak punya angka di tim kita.
-            var own = shared is null || columns == MatrixColumns.Players ? matrix.Columns : shared;
+            var own = shared is null || columns == MatrixColumns.Player ? matrix.Columns : shared;
             foreach (var column in own.Count == 0 ? ["Total"] : own)
                 all.Add($"{name}: {column}");
             rows.UnionWith(matrix.Rows);
