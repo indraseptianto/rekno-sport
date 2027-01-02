@@ -301,17 +301,17 @@ internal static class SmokeTest
         Capture(shooting, folder, "arah-tembakan", shooting.ShowFirstEventDetail);
 
         // Edit tabel: simpan lalu dimuat sebagai hasil edit.
-        var editing = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
-        Capture(editing, folder, "statistik-edit", () => editing.StartEdit(StatPanels.Matrix));
-        var saving = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
-        Capture(saving, folder, "statistik-edit-ringkasan", () =>
+        var tableEdit = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
+        Capture(tableEdit, folder, "statistik-edit", () => tableEdit.StartEdit(StatPanels.Matrix));
+        var tableSave = new StatsWindow(library, match, [.. library.LoadEvents(match.Id)]);
+        Capture(tableSave, folder, "statistik-edit-ringkasan", () =>
         {
-            saving.Tabs.SelectedIndex = 1;
-            saving.StartEdit(StatPanels.Summary);
-            saving.SaveEdit(StatPanels.Summary);
+            tableSave.Tabs.SelectedIndex = 1;
+            tableSave.StartEdit(StatPanels.Summary);
+            tableSave.SaveEdit(StatPanels.Summary);
             if (!library.LoadStats(match.Id).ContainsKey(StatPanels.Summary))
                 throw new InvalidOperationException("Hasil edit tidak tersimpan.");
-            saving.StartEdit(StatPanels.Summary);
+            tableSave.StartEdit(StatPanels.Summary);
         });
 
         // Pass map: gambar, ekspor, template, dan impor kembali.
