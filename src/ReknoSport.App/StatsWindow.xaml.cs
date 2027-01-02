@@ -51,6 +51,16 @@ public partial class StatsWindow : Window
         BuildBar(MatrixBar, StatPanels.Matrix);
         BuildBar(SummaryBar, StatPanels.Summary);
         BuildBar(MapBar, StatPanels.Map);
+        BuildEditBar(MatrixBar, StatPanels.Matrix);
+        BuildEditBar(SummaryBar, StatPanels.Summary);
+        var passButton = new Button { Content = "Tambah pass map", Padding = new Thickness(10, 3, 10, 3), Style = (Style)FindResource("Primary") };
+        passButton.Click += (_, _) => Tabs.SelectedItem = PassTab;
+        MapBar.Children.Add(passButton);
+        Passes = new PassMapPanel(library, match, events, _players, _our, _opponent);
+        PassTab.Content = Passes;
+        Closing += (_, e) => e.Cancel = !App.Smoke && _editing.Count > 0 && MessageBox.Show(this,
+            "Ada perubahan tabel yang belum disimpan. Tutup tanpa menyimpan?", "Rekno Sport",
+            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes;
 
         InfoText.Text = $"{events.Count} event (sesuai filter)";
         ShowSummary();
@@ -78,8 +88,10 @@ public partial class StatsWindow : Window
 
     private bool Showing(string panel) => _showImported.Contains(panel) && _imported.ContainsKey(panel);
 
+    private List<string> CodeNames() => [.. _codes.Where(c => c.Visible).Select(c => c.Name)];
+
     private List<StatTable> SummaryTables() =>
-        TeamTables.Summary(_events, _players, _match.OpponentTeamId, _our, _opponent);
+        TeamTables.Summary(_events, _players, _match.OpponentTeamId, _our, _opponent, CodeNames());
 
     private void ShowSummary()
     {
@@ -103,7 +115,7 @@ public partial class StatsWindow : Window
             {
                 // "Tim: kolom" ditulis dua baris agar muat.
                 Header = table.Headers[i].Replace(": ", "\n"),
-                Binding = new Binding($"[{i}]"),
+                Binding = new Binding($"[{i}]") { Mode = BindingMode.TwoWay },
                 Width = i == 0 ? new DataGridLength(1, DataGridLengthUnitType.Star) : 100,
                 MinWidth = i == 0 ? 130 : 0
             });
@@ -113,7 +125,7 @@ public partial class StatsWindow : Window
     private void OnColumnsChanged(object sender, SelectionChangedEventArgs e) => BuildMatrix();
 
     private Domain.Matrix CurrentMatrix() => TeamTables.BuildMatrix(
-        _events, (MatrixColumns)ColumnsBox.SelectedItem, _players, _periods, _our, _opponent);
+        _events, (MatrixColumns)ColumnsBox.SelectedItem, _players, _periods, _our, _opponent, CodeNames());
 
     private void BuildMatrix()
     {
@@ -150,7 +162,11 @@ public partial class StatsWindow : Window
                     Add(new TextBlock { Text = imported.Rows[r][c + 1], Margin = new Thickness(8, 4, 8, 4) }, r + 1, c + 1);
                     continue;
                 }
-                if (!matrix.Cells.TryGetValue((matrix.Rows[r], matrix.Columns[c]), out var events)) continue;
+                if (!matrix.Cells.TryGetValue((matrix.Rows[r], matrix.Columns[c]), out var events))
+                {
+                    Add(new TextBlock { Text = "0", Opacity = 0.5, TextAlignment = TextAlignment.Center, Margin = new Thickness(8, 4, 8, 4) }, r + 1, c + 1);
+                    continue;
+                }
                 var button = new Button { Content = events.Count, MinWidth = 46, Margin = new Thickness(2) };
                 button.Click += (_, _) => Play(events);
                 Add(button, r + 1, c + 1);
@@ -211,10 +227,10 @@ public partial class StatsWindow : Window
             () => SaveAs($"Template {panel}", path => SaveTemplate(panel, path)));
         var toggle = new CheckBox
         {
-            Content = "Tampilkan data impor", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0)
+            Content = "Tampilkan hasil edit/impor", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 10, 0)
         };
         bar.Children.Add(toggle);
-        var remove = Add("Hapus data impor", "Data dari tag tidak ikut terhapus", () =>
+        var remove = Add("Hapus edit/impor", "Kembali ke hitungan dari tag; tag tidak ikut terhapus", () =>
         {
             _library.DeleteStats(_match.Id, panel);
             _imported.Remove(panel);

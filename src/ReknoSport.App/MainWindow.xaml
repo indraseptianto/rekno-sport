@@ -56,6 +56,8 @@
                 <MenuItem Header="Ekspor JSON" Click="OnExportJson"/>
                 <Separator/>
                 <MenuItem Header="Buka folder data" Click="OnOpenData"/>
+                <Separator/>
+                <MenuItem x:Name="UpdateItem" Header="Cek pembaruan" Click="OnCheckUpdate"/>
               </ContextMenu>
             </Button.ContextMenu>
           </Button>

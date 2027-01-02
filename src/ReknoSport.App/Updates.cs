@@ -17,6 +17,52 @@ public static class Updates
     public static async Task<UpdateInfo?> CheckAsync(UpdateManager manager) =>
         manager.IsInstalled ? await manager.CheckForUpdatesAsync() : null;
 
+    public static string Current => typeof(Updates).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    private static bool _busy;
+
+    /// <summary>Tombol "Cek pembaruan": mengecek, lalu mengunduh dan memasang versi terbaru.</summary>
+    public static async Task CheckAndInstallAsync(System.Windows.Window owner, Action<string> status)
+    {
+        if (_busy) return;
+        _busy = true;
+        void Tell(string text) => System.Windows.MessageBox.Show(owner, text, "Rekno Sport");
+        try
+        {
+            status("Mengecek pembaruan…");
+            var manager = Manager();
+            if (!manager.IsInstalled)
+            {
+                Tell($"Aplikasi ini tidak dipasang lewat installer, jadi tidak bisa memperbarui diri.\n" +
+                     $"Unduh ReknoSport-Setup.exe dari {Repository}/releases");
+                return;
+            }
+            if (await manager.CheckForUpdatesAsync() is not { } update)
+            {
+                Tell($"Sudah versi terbaru ({Current}).");
+                return;
+            }
+            if (System.Windows.MessageBox.Show(owner,
+                    $"Versi {Version(update)} tersedia. Unduh dan pasang sekarang? Aplikasi akan mulai ulang.",
+                    "Rekno Sport", System.Windows.MessageBoxButton.YesNo) != System.Windows.MessageBoxResult.Yes)
+                return;
+            var progress = new Progress<int>(p => status($"Mengunduh pembaruan {p}%"));
+            await manager.DownloadUpdatesAsync(update, p => ((IProgress<int>)progress).Report(p));
+            ExportQueue.CancelAll();
+            manager.ApplyUpdatesAndRestart(update);
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex);
+            Ui.Error(owner, $"Cek pembaruan gagal: {ex.Message}");
+        }
+        finally
+        {
+            status("");
+            _busy = false;
+        }
+    }
+
     /// <summary>Untuk uji otomatis: memasang versi dari folder, lalu berlaku setelah aplikasi keluar.</summary>
     public static async Task ApplyFromFolderAsync(string folder)
     {

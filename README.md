@@ -2,7 +2,7 @@
 
 Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi lengkap ada di [prd.md](prd.md).
 
-**Status:** 0.15.0, versi uji (belum untuk dipakai produksi).
+**Status:** 0.16.0, versi uji (belum untuk dipakai produksi).
 
 ## Fitur
 
@@ -15,11 +15,12 @@ Aplikasi Windows untuk analisis video sepak bola pascapertandingan. Spesifikasi 
 - **Telestrasi:** cincin yang mengikuti pemain, zona, panah, teks lapangan, kalibrasi (offside, jarak, kecepatan).
 - **Analisis dua tim:** filter, matrix, ringkasan, peta lapangan, laporan PDF dan XLSX. Tiap panel statistik bisa diekspor, diimpor, dan punya template (Excel/JSON); data impor ditampilkan terpisah dari data tag.
 - **Salinan ringan:** tombol **Buat salinan ringan** membuat video 540p agar rekaman panjang lancar di-scrub. Hanya untuk diputar di layar tagging; ekspor dan gambar tetap memakai file asli.
+- **Pass map:** Statistik, tab **Pass map**. Klik titik awal lalu tujuan; per tim atau pemain; akurat, umpan kunci, atau gagal; bisa diubah, dihapus, diimpor, dan diekspor.
 - **Peta gawang:** di tab **Detail**, klik arah tembakan pada gambar gawang (di luar bingkai berarti melenceng). Tab **Peta gawang** di Statistik menampilkannya per tim dengan jumlah per zona.
 - **Bandingkan:** tombol **Bandingkan** di layar awal menampilkan jumlah dan persen berhasil tiap kode per pertandingan, rata-rata, grafik tren, dan pola lawan (bisa disaring per tim lawan); ekspor ke Excel/JSON.
 - **Berbagi:** playlist, video presentasi, ekspor klip, paket proyek `.zip`.
 
-**Baru di 0.15.0:** salinan ringan untuk rekaman besar, peta gawang, perbandingan antar pertandingan, pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis. Dari 0.13.0 ke bawah, 0.15.0 masih harus dipasang manual sekali.
+**Baru di 0.16.0:** Matrix dan Ringkasan selalu menampilkan dua tim dan bisa diedit lalu disimpan, pass map per tim atau pemain, tombol **Cek pembaruan**.\n\n**Baru di 0.15.0:** salinan ringan untuk rekaman besar, peta gawang, perbandingan antar pertandingan, pilih pemain saat tagging, laporan PDF per pemain, pembaruan otomatis. Dari 0.13.0 ke bawah, 0.15.0 masih harus dipasang manual sekali.
 
 ## Impor dan ekspor event
 

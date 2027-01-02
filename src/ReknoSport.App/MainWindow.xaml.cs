@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         _refreshing = false;
 
         Pitch.Picked += point => Change(id => _session.AddPoint(id, point));
+        UpdateItem.Header = $"Cek pembaruan (versi {Updates.Current})";
         Goal.Picked += point => Change(id => _session.SetGoalPoint(id, point));
         Timeline.Selected += id =>
         {
@@ -705,6 +706,9 @@ public partial class MainWindow : Window
 
     private void OnSwapTeam(object sender, RoutedEventArgs e) =>
         Change(id => _session.SetTeam(id, Target?.Team == "Kita" ? "Lawan" : "Kita"));
+
+    private async void OnCheckUpdate(object sender, RoutedEventArgs e) =>
+        await Updates.CheckAndInstallAsync(this, text => StatusText.Text = text);
 
     private void OnClearGoal(object sender, RoutedEventArgs e) => Change(id => _session.SetGoalPoint(id, null));
 
